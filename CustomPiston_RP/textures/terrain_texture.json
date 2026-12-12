@@ -1,0 +1,23 @@
+{
+  "resource_pack_name": "CustomPiston_RP",
+  "texture_name": "atlas.terrain",
+  "padding": 8,
+  "num_mip_levels": 4,
+  "texture_data": {
+    "piston_top_normal": {
+      "textures": "textures/blocks/piston_top_normal"
+    },
+    "piston_top_sticky": {
+      "textures": "textures/blocks/piston_top_sticky"
+    },
+    "piston_side": {
+      "textures": "textures/blocks/piston_side"
+    },
+    "piston_bottom": {
+      "textures": "textures/blocks/piston_bottom"
+    },
+    "piston_inner": {
+      "textures": "textures/blocks/piston_inner"
+    }
+  }
+}

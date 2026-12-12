@@ -1,0 +1,31 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "custom:piston_arm",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "normal": "textures/entity/pistonarm/pistonArm",
+        "sticky": "textures/entity/pistonarm/pistonArmSticky"
+      },
+      "geometry": {
+        "default": "geometry.custom_piston_arm"
+      },
+      "animations": {
+        "extend": "animation.custom_piston_arm.extend",
+        "retract": "animation.custom_piston_arm.retract",
+        "move_controller": "controller.animation.custom_piston_arm"
+      },
+      "scripts": {
+        "animate": [
+          "move_controller"
+        ]
+      },
+      "render_controllers": [
+        "controller.render.custom_piston_arm"
+      ]
+    }
+  }
+}

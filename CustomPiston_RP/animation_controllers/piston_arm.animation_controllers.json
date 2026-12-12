@@ -1,0 +1,30 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.custom_piston_arm": {
+      "initial_state": "retracted",
+      "states": {
+        "retracted": {
+          "animations": [
+            "retract"
+          ],
+          "transitions": [
+            {
+              "extended": "query.mark_variant == 1"
+            }
+          ]
+        },
+        "extended": {
+          "animations": [
+            "extend"
+          ],
+          "transitions": [
+            {
+              "retracted": "query.mark_variant == 0"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

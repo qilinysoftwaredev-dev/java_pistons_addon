@@ -1,0 +1,109 @@
+{
+  "format_version": "1.21.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "custom:piston_arm",
+      "spawn_category": "creature",
+      "is_spawnable": false,
+      "is_summonable": true
+    },
+    "component_groups": {
+      "custom:normal_arm": {
+        "minecraft:variant": {
+          "value": 0
+        }
+      },
+      "custom:sticky_arm": {
+        "minecraft:variant": {
+          "value": 1
+        }
+      },
+      "custom:retracted": {
+        "minecraft:mark_variant": {
+          "value": 0
+        }
+      },
+      "custom:extended": {
+        "minecraft:mark_variant": {
+          "value": 1
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "piston_arm",
+          "inanimate"
+        ]
+      },
+      "minecraft:collision_box": {
+        "width": 0.0,
+        "height": 0.0
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:physics": {
+        "has_collision": false,
+        "has_gravity": false
+      },
+      "minecraft:variant": {
+        "value": 0
+      },
+      "minecraft:mark_variant": {
+        "value": 1
+      }
+    },
+    "events": {
+      "custom:set_normal": {
+        "remove": {
+          "component_groups": [
+            "custom:sticky_arm"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "custom:normal_arm"
+          ]
+        }
+      },
+      "custom:set_sticky": {
+        "remove": {
+          "component_groups": [
+            "custom:normal_arm"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "custom:sticky_arm"
+          ]
+        }
+      },
+      "custom:extend": {
+        "remove": {
+          "component_groups": [
+            "custom:retracted"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "custom:extended"
+          ]
+        }
+      },
+      "custom:retract": {
+        "remove": {
+          "component_groups": [
+            "custom:extended"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "custom:retracted"
+          ]
+        }
+      }
+    }
+  }
+}

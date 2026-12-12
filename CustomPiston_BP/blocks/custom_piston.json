@@ -1,0 +1,65 @@
+{
+  "format_version": "1.21.0",
+  "minecraft:block": {
+    "description": {
+      "identifier": "custom:piston_block",
+      "menu_category": {
+        "category": "items"
+      },
+      "states": {
+        "custom:extended": [
+          false,
+          true
+        ],
+        "custom:sticky": [
+          false,
+          true
+        ]
+      }
+    },
+    "components": {
+      "minecraft:geometry": "minecraft:geometry.full_block",
+      "minecraft:material_instances": {
+        "*": {
+          "texture": "piston_side",
+          "render_method": "opaque"
+        },
+        "up": {
+          "texture": "piston_top_normal",
+          "render_method": "opaque"
+        },
+        "down": {
+          "texture": "piston_bottom",
+          "render_method": "opaque"
+        }
+      },
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 1.5
+      },
+      "minecraft:custom_components": [
+        "custom:piston_toggle"
+      ]
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('custom:extended') == true",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "piston_side",
+              "render_method": "opaque"
+            },
+            "up": {
+              "texture": "piston_inner",
+              "render_method": "opaque"
+            },
+            "down": {
+              "texture": "piston_bottom",
+              "render_method": "opaque"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

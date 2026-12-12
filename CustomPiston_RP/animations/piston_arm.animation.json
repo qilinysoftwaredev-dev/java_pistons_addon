@@ -1,0 +1,97 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.custom_piston_arm.extend": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.15,
+      "bones": {
+        "head": {
+          "position": {
+            "0.0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.15": [
+              0.0,
+              16.0,
+              0.0
+            ]
+          }
+        },
+        "arm": {
+          "position": {
+            "0.0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.15": [
+              0.0,
+              16.0,
+              0.0
+            ]
+          },
+          "scale": {
+            "0.0": [
+              1.0,
+              0.0,
+              1.0
+            ],
+            "0.15": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "animation.custom_piston_arm.retract": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.15,
+      "bones": {
+        "head": {
+          "position": {
+            "0.0": [
+              0.0,
+              16.0,
+              0.0
+            ],
+            "0.15": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "arm": {
+          "position": {
+            "0.0": [
+              0.0,
+              16.0,
+              0.0
+            ],
+            "0.15": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "scale": {
+            "0.0": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "0.15": [
+              1.0,
+              0.0,
+              1.0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

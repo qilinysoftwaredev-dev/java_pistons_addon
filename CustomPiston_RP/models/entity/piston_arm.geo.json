@@ -1,0 +1,50 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.custom_piston_arm",
+        "texture_width": 128,
+        "texture_height": 32,
+        "visible_bounds_width": 2.0,
+        "visible_bounds_height": 2.0,
+        "visible_bounds_offset": [0.0, -0.25, 0.0]
+      },
+      "bones": [
+        {
+          "name": "root",
+          "pivot": [0.0, 0.0, 0.0]
+        },
+        {
+          "name": "head",
+          "parent": "root",
+          "pivot": [0.0, 8.0, 0.0],
+          "cubes": [
+            {
+              "origin": [-8.0, 0.0, -8.0],
+              "size": [16.0, 4.0, 16.0],
+              "uv": [0, 0]
+            }
+          ]
+        },
+        {
+          "name": "arm",
+          "parent": "root",
+          "pivot": [0.0, 8.0, 0.0],
+          "cubes": [
+            {
+              "origin": [-2.0, -12.0, -2.0],
+              "size": [4.0, 12.0, 4.0],
+              "uv": {
+                "east":  { "uv": [64, 4], "uv_size": [4, 8] },
+                "north": { "uv": [68, 4], "uv_size": [4, 8] },
+                "west":  { "uv": [72, 4], "uv_size": [4, 8] },
+                "south": { "uv": [76, 4], "uv_size": [4, 8] }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
