@@ -13,7 +13,9 @@ adjust on extension/retraction:
 -immovable
 
 # updates and BUD behavior
-TODO
+-use onredstoneupdate to update normal powering state(ignoring the front face)
+-use onneighborupdate to update quasipower state
+-trigger extension/retraction when both are on/off. I think there’s only one scripting thread
 
 # extension
 -Including the initial 1-game-tick start delay before movement begins, a standard extension or retraction takes 3 game ticks (0.15 seconds) from signal input to completion
