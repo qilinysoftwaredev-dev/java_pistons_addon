@@ -18,6 +18,12 @@
     },
     "piston_inner": {
       "textures": "textures/blocks/piston_inner"
+    },
+    "piston_arm_normal": {
+      "textures": "textures/entity/pistonarm/pistonArm"
+    },
+    "piston_arm_sticky": {
+      "textures": "textures/entity/pistonarm/pistonArmSticky"
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "format_version": "1.21.0",
+  "format_version": "1.26.70",
   "minecraft:entity": {
     "description": {
       "identifier": "custom:piston_arm",
@@ -27,6 +27,9 @@
         "minecraft:mark_variant": {
           "value": 1
         }
+      },
+      "custom:despawn": {
+        "minecraft:instant_despawn": {}
       }
     },
     "components": {
@@ -37,8 +40,28 @@
         ]
       },
       "minecraft:collision_box": {
-        "width": 0.0,
-        "height": 0.0
+        "width": 1.0,
+        "height": 2.0
+      },
+      "minecraft:is_collidable": {},
+      "minecraft:body_rotation_blocked": {},
+      "minecraft:rotation_axis_aligned": {},
+      "minecraft:health": {
+        "value": 1,
+        "max": 1
+      },
+      "minecraft:damage_sensor": {
+        "triggers": {
+          "on_damage": {
+            "filters": {
+              "test": "has_damage",
+              "value": "fatal"
+            },
+            "target": "self",
+            "event": "custom:despawn"
+          },
+          "deals_damage": "no"
+        }
       },
       "minecraft:pushable": {
         "is_pushable": false,
@@ -101,6 +124,13 @@
         "add": {
           "component_groups": [
             "custom:retracted"
+          ]
+        }
+      },
+      "custom:despawn": {
+        "add": {
+          "component_groups": [
+            "custom:despawn"
           ]
         }
       }

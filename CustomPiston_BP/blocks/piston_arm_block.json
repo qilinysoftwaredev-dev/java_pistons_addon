@@ -1,0 +1,56 @@
+{
+  "format_version": "1.26.70",
+  "minecraft:block": {
+    "description": {
+      "identifier": "custom:piston_arm_block",
+      "menu_category": {
+        "category": "none"
+      },
+      "states": {
+        "custom:sticky": [false, true]
+      }
+    },
+    "components": {
+      "minecraft:geometry": "geometry.custom_piston_head",
+      "minecraft:material_instances": {
+        "*": {
+          "texture": "piston_arm_normal",
+          "render_method": "alpha_test"
+        }
+      },
+      "minecraft:collision_box": [
+        { "min": [0, 12, 0], "max": [16, 16, 16] },
+        { "min": [6, 4, 6], "max": [10, 12, 10] },
+        { "min": [5, 0, 5], "max": [11, 4, 11] }
+      ],
+      "minecraft:selection_box": {
+        "origin": [-8, 0, -8],
+        "size": [16, 16, 16]
+      },
+      "minecraft:movable": {
+        "movement_type": "immovable"
+      },
+      "minecraft:destructible_by_mining": {
+        "seconds_to_destroy": 1.5
+      },
+      "minecraft:destructible_by_explosion": {
+        "explosion_resistance": 2.5
+      },
+      "minecraft:light_dampening": 0,
+      "minecraft:loot": "loot_tables/empty.json"
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('custom:sticky') == true",
+        "components": {
+          "minecraft:material_instances": {
+            "*": {
+              "texture": "piston_arm_sticky",
+              "render_method": "alpha_test"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
