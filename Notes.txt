@@ -1,0 +1,29 @@
+# piston block model
+-use custom geometry, with a bone for the piston head
+
+adjust on extension/retraction:
+-minecraft:selection_box
+-minecraft:collision_box
+-make front of piston disappear/appear
+-"minecraft:support": { "shape": "stair" } or full block
+
+# piston arm
+-set collision box
+-break piston block when broken
+-immovable
+
+# updates and BUD behavior
+TODO
+
+# extension
+-Including the initial 1-game-tick start delay before movement begins, a standard extension or retraction takes 3 game ticks (0.15 seconds) from signal input to completion
+1.compute block movements(potentially with slime/honey blocks in a future version)/check if blocked
+2.spawn piston arm entity and animate after 1 game tick, then replace with piston arm block if not blocked by another piston arm(if blocked, set extended to false)
+3.shift blocks and check for block spitting
+
+# retraction
+-like extension, but opposite direction
+1.compute block movements(potentially with slime/honey blocks in a future version)/check if blocked
+2.spawn piston arm entity and animate after 1 game tick, set extended to false after
+3.shift blocks
+
