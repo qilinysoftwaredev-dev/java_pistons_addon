@@ -1,27 +1,96 @@
-import { system, world } from "@minecraft/server";
+import { BlockPermutation, system } from "@minecraft/server";
 
-const PISTON_BLOCK_ID = "custom:piston_block";
-const PISTON_ARM_ID = "custom:piston_arm";
+// ---------------------------------------------------------------------------
+// Configuration
+// ---------------------------------------------------------------------------
 
-function getArmSpawnLocation(block) {
-  return {
-    x: block.location.x + 0.5,
-    y: block.location.y,
-    z: block.location.z + 0.5,
-  };
+const PISTON_ID = "custom:piston_block";
+const ARM_BLOCK_ID = "custom:piston_arm_block";
+const ARM_ENTITY_ID = "custom:piston_arm";
+
+const FACING_STATE = "minecraft:facing_direction";
+const EXTENDED_STATE = "custom:extended";
+const STICKY_STATE = "custom:sticky";
+
+const PUSH_LIMIT = 12;
+
+// Notes: an extension/retraction takes 3 game ticks from signal to completion,
+// including a 1 tick start delay. That leaves 2 ticks of movement, during which
+// the arm entity is teleported once per tick (no client side animation).
+const START_DELAY_TICKS = 1;
+const MOVE_TICKS = 2;
+
+const AIR = "minecraft:air";
+
+const DIRECTIONS = {
+  down: { x: 0, y: -1, z: 0 },
+  up: { x: 0, y: 1, z: 0 },
+  north: { x: 0, y: 0, z: -1 },
+  south: { x: 0, y: 0, z: 1 },
+  west: { x: -1, y: 0, z: 0 },
+  east: { x: 1, y: 0, z: 0 },
+};
+const DIRECTION_NAMES = Object.keys(DIRECTIONS);
+
+// Blocks a piston can never push or pull.
+const IMMOVABLE = new Set([
+  "minecraft:bedrock",
+  "minecraft:obsidian",
+  "minecraft:crying_obsidian",
+  "minecraft:reinforced_deepslate",
+  "minecraft:barrier",
+  "minecraft:border_block",
+  "minecraft:command_block",
+  "minecraft:repeating_command_block",
+  "minecraft:chain_command_block",
+  "minecraft:structure_block",
+  "minecraft:jigsaw",
+  "minecraft:end_portal",
+  "minecraft:end_portal_frame",
+  "minecraft:end_gateway",
+  "minecraft:portal",
+  "minecraft:enchanting_table",
+  "minecraft:ender_chest",
+  "minecraft:respawn_anchor",
+  "minecraft:beacon",
+  "minecraft:mob_spawner",
+  "minecraft:piston_arm_collision",
+  "minecraft:sticky_piston_arm_collision",
+]);
+
+// Non-solid blocks that are destroyed (and drop their items) when a piston
+// pushes into them, like air they end a push chain. Extend as needed.
+const DESTROYED_WHEN_PUSHED = new Set([
+  "minecraft:fire",
+  "minecraft:soul_fire",
+  "minecraft:snow_layer",
+  "minecraft:short_grass",
+  "minecraft:tallgrass",
+  "minecraft:fern",
+  "minecraft:deadbush",
+  "minecraft:vine",
+  "minecraft:redstone_wire",
+  "minecraft:torch",
+  "minecraft:redstone_torch",
+  "minecraft:soul_torch",
+]);
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+const scale = (v, n) => ({ x: v.x * n, y: v.y * n, z: v.z * n });
+
+function guard(fn) {
+  try {
+    return fn();
+  } catch (error) {
+    console.warn(`[custom piston] ${error}`);
+    return undefined;
+  }
 }
 
-function findArmEntity(block) {
-  const center = getArmSpawnLocation(block);
-  const entities = block.dimension.getEntities({
-    type: PISTON_ARM_ID,
-    location: center,
-    maxDistance: 0.75,
-  });
-  return entities.length > 0 ? entities[0] : undefined;
-}
-
-function isEntityAlive(entity) {
+function isAlive(entity) {
   if (!entity) return false;
   try {
     return typeof entity.isValid === "function" ? entity.isValid() : Boolean(entity.isValid);
@@ -30,61 +99,420 @@ function isEntityAlive(entity) {
   }
 }
 
-function setPistonExtended(block, shouldExtend) {
-  const perm = block.permutation;
-  const isSticky = Boolean(perm.getState("custom:sticky"));
-  block.setPermutation(perm.withState("custom:extended", shouldExtend));
+function removeEntity(entity) {
+  if (isAlive(entity)) entity.remove();
+}
 
-  const spawnPos = getArmSpawnLocation(block);
-  let arm = findArmEntity(block);
+/** Direction the piston head points, from the block's facing state (defaults to up). */
+function facingOf(permutation) {
+  const value = permutation.getState(FACING_STATE);
+  const name = typeof value === "string" ? value.toLowerCase() : undefined;
+  return name && name in DIRECTIONS ? name : "up";
+}
 
-  if (shouldExtend) {
-    if (!isEntityAlive(arm)) {
-      arm = block.dimension.spawnEntity(PISTON_ARM_ID, spawnPos);
-    }
-    if (isEntityAlive(arm)) {
-      arm.triggerEvent(isSticky ? "custom:set_sticky" : "custom:set_normal");
-      arm.triggerEvent("custom:extend");
-    }
-    block.dimension.playSound("tile.piston.out", spawnPos);
-  } else {
-    if (isEntityAlive(arm)) {
-      arm.triggerEvent("custom:retract");
-      const targetArm = arm;
-      system.runTimeout(() => {
-        if (isEntityAlive(targetArm)) {
-          targetArm.remove();
-        }
-      }, 4);
-    }
-    block.dimension.playSound("tile.piston.in", spawnPos);
+function isExtended(block) {
+  return Boolean(block.permutation.getState(EXTENDED_STATE));
+}
+
+function setExtended(block, extended) {
+  block.setPermutation(block.permutation.withState(EXTENDED_STATE, extended));
+}
+
+function keyOf(block) {
+  const { x, y, z } = block.location;
+  return `${block.dimension.id}|${x},${y},${z}`;
+}
+
+function pistonAt(dimension, location) {
+  const block = dimension.getBlock(location);
+  return block && block.typeId === PISTON_ID ? block : undefined;
+}
+
+function destroyBlock(block) {
+  const { x, y, z } = block.location;
+  block.dimension.runCommand(`setblock ${x} ${y} ${z} air destroy`);
+}
+
+function playPistonSound(block, extending) {
+  const { x, y, z } = block.location;
+  block.dimension.playSound(extending ? "tile.piston.out" : "tile.piston.in", {
+    x: x + 0.5,
+    y: y + 0.5,
+    z: z + 0.5,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Per piston runtime state
+//
+// normal:  powered through a redstone update (front face ignored)
+// quasi:   power at the block above, only refreshed on neighbor updates (BUD)
+// manual:  toggled by right clicking, handy for testing without redstone
+// ---------------------------------------------------------------------------
+
+const pistons = new Map();
+
+function getPiston(block) {
+  const key = keyOf(block);
+  let state = pistons.get(key);
+  if (!state) {
+    // State is lost on world reload, so sample the world instead of assuming "off".
+    state = {
+      key,
+      normal: isNormallyPowered(block, facingOf(block.permutation), block.getRedstonePower() ?? 0),
+      quasi: isQuasiPowered(block),
+      manual: false,
+      busy: false,
+      cancelled: false,
+      entity: undefined,
+    };
+    pistons.set(key, state);
+  }
+  return state;
+}
+
+function cleanupPiston(block) {
+  const state = pistons.get(keyOf(block));
+  if (!state) return;
+  state.cancelled = true;
+  removeEntity(state.entity);
+  pistons.delete(state.key);
+}
+
+// ---------------------------------------------------------------------------
+// Power detection
+// ---------------------------------------------------------------------------
+
+/**
+ * The redstone update event only reports the total power of the block, so the
+ * front face is excluded heuristically: power is ignored when the front
+ * neighbor is the only thing that reports power. Unknown readings count as
+ * powered, so this fails open instead of breaking repeaters.
+ */
+function isNormallyPowered(block, front, powerLevel) {
+  if (powerLevel <= 0) return false;
+  const frontPower = block.offset(DIRECTIONS[front])?.getRedstonePower() ?? 0;
+  if (frontPower <= 0) return true;
+  return DIRECTION_NAMES.some((name) => {
+    if (name === front) return false;
+    const neighbor = block.offset(DIRECTIONS[name]);
+    if (!neighbor || neighbor.isAir) return false;
+    const power = neighbor.getRedstonePower();
+    return power === undefined || power > 0;
+  });
+}
+
+/**
+ * Java quasi-connectivity: a piston is also powered if the block above it would
+ * be powered. Like Java, only power entering that cell from its other five
+ * neighbors counts (not the piston below, and not the block above acting as a
+ * source itself, which would otherwise power a piston through its front face).
+ */
+function isQuasiPowered(block) {
+  const above = block.above();
+  if (!above) return false;
+  if (above.isAir && (above.getRedstonePower() ?? 0) > 0) return true;
+  return DIRECTION_NAMES.some((name) => {
+    if (name === "down") return false;
+    const neighbor = above.offset(DIRECTIONS[name]);
+    return Boolean(neighbor) && !neighbor.isAir && (neighbor.getRedstonePower() ?? 0) > 0;
+  });
+}
+
+function wantsExtended(state) {
+  return state.manual || state.normal || state.quasi;
+}
+
+// ---------------------------------------------------------------------------
+// Push / pull logic
+// ---------------------------------------------------------------------------
+
+function isReplaceable(block) {
+  return block.isAir || block.isLiquid || DESTROYED_WHEN_PUSHED.has(block.typeId);
+}
+
+function isPushable(block) {
+  if (IMMOVABLE.has(block.typeId) || block.typeId === ARM_BLOCK_ID) return false;
+  if (block.typeId === PISTON_ID && block.permutation.getState(EXTENDED_STATE)) return false;
+  if (block.hasComponent("minecraft:inventory")) return false;
+  return true;
+}
+
+/** Step 1: work out which blocks move and whether the push is blocked. */
+function planPush(base, facing) {
+  const step = DIRECTIONS[facing];
+  const chain = [];
+  let current = base.offset(step);
+  while (current) {
+    if (isReplaceable(current)) return { ok: true, chain, end: current };
+    if (!isPushable(current) || chain.length >= PUSH_LIMIT) return { ok: false };
+    chain.push(current);
+    current = current.offset(step);
+  }
+  return { ok: false }; // ran into the world limit or an unloaded chunk
+}
+
+/** Step 3 of extension: shift the chain one block forward, furthest block first. */
+function shiftChain(plan) {
+  let destination = plan.end;
+  if (!destination.isAir) destroyBlock(destination);
+  for (let i = plan.chain.length - 1; i >= 0; i--) {
+    const source = plan.chain[i];
+    destination.setPermutation(source.permutation);
+    if (source.typeId === PISTON_ID) pistons.delete(keyOf(source));
+    destination = source;
   }
 }
 
+/** Step 3 of a sticky retraction: pull the block behind the head into the head's cell. */
+function pullBlock(base, facing) {
+  const step = DIRECTIONS[facing];
+  const front = base.offset(step);
+  const source = base.offset(scale(step, 2));
+  if (!front || !source || !front.isAir) return;
+  if (isReplaceable(source) || !isPushable(source)) return;
+  front.setPermutation(source.permutation);
+  if (source.typeId === PISTON_ID) pistons.delete(keyOf(source));
+  source.setType(AIR);
+}
+
+function placeArmBlock(front, sticky, facing) {
+  let permutation;
+  try {
+    permutation = BlockPermutation.resolve(ARM_BLOCK_ID, {
+      [STICKY_STATE]: sticky,
+      [FACING_STATE]: facing,
+    });
+  } catch {
+    // The arm block has no facing state (yet): only the up direction is supported visually.
+    permutation = BlockPermutation.resolve(ARM_BLOCK_ID, { [STICKY_STATE]: sticky });
+  }
+  front.setPermutation(permutation);
+}
+
+/** Center of a block's cell at its bottom, which is where the arm entity's origin sits. */
+function cellOrigin(block, offset = { x: 0, y: 0, z: 0 }) {
+  const { x, y, z } = block.location;
+  return { x: x + 0.5 + offset.x, y: y + offset.y, z: z + 0.5 + offset.z };
+}
+
+function spawnArmEntity(dimension, location, sticky) {
+  const arm = dimension.spawnEntity(ARM_ENTITY_ID, location);
+  arm.triggerEvent(sticky ? "custom:set_sticky" : "custom:set_normal");
+  return arm;
+}
+
+// ---------------------------------------------------------------------------
+// Extension / retraction
+// ---------------------------------------------------------------------------
+
+function later(state, ticks, fn) {
+  system.runTimeout(() => {
+    if (state.cancelled) return;
+    try {
+      fn();
+    } catch (error) {
+      console.warn(`[custom piston] ${error}`);
+      removeEntity(state.entity);
+      state.entity = undefined;
+      state.busy = false;
+    }
+  }, ticks);
+}
+
+function abort(state) {
+  removeEntity(state.entity);
+  state.entity = undefined;
+  state.busy = false;
+  state.cancelled = true;
+  pistons.delete(state.key);
+}
+
+/**
+ * Moves the arm entity from one cell to the next by teleporting it once per
+ * tick, then calls `done` when the movement time is over.
+ */
+function glide(state, from, to, done) {
+  for (let i = 1; i < MOVE_TICKS; i++) {
+    const t = i / MOVE_TICKS;
+    later(state, i, () => {
+      if (!isAlive(state.entity)) return;
+      state.entity.teleport({
+        x: from.x + (to.x - from.x) * t,
+        y: from.y + (to.y - from.y) * t,
+        z: from.z + (to.z - from.z) * t,
+      });
+    });
+  }
+  later(state, MOVE_TICKS, done);
+}
+
+function evaluate(base) {
+  const state = getPiston(base);
+  if (state.busy) return; // re-evaluated when the current movement finishes
+  const extended = isExtended(base);
+  const wanted = wantsExtended(state);
+  if (wanted && !extended) beginExtension(base, state);
+  else if (!wanted && extended) beginRetraction(base, state, true);
+}
+
+function beginExtension(base, state) {
+  const facing = facingOf(base.permutation);
+  if (!planPush(base, facing).ok) return; // 1. blocked: stay retracted
+
+  state.busy = true;
+  const sticky = Boolean(base.permutation.getState(STICKY_STATE));
+  const { dimension, location } = base;
+  setExtended(base, true);
+
+  later(state, START_DELAY_TICKS, () => {
+    // 2. after one tick: spawn the arm entity and animate it
+    const piston = pistonAt(dimension, location);
+    if (!piston) return abort(state);
+    const from = cellOrigin(piston);
+    const to = cellOrigin(piston, DIRECTIONS[facing]);
+    state.entity = spawnArmEntity(dimension, from, sticky);
+    playPistonSound(piston, true);
+
+    glide(state, from, to, () => finishExtension(dimension, location, state, sticky, facing));
+  });
+}
+
+function finishExtension(dimension, location, state, sticky, facing) {
+  removeEntity(state.entity);
+  state.entity = undefined;
+
+  const base = pistonAt(dimension, location);
+  if (!base) return abort(state);
+
+  // Plan again just before shifting: blocks may have been pushed onto the end
+  // of the chain (or an arm placed in the way) while the head was moving.
+  const plan = planPush(base, facing);
+  if (!plan.ok) {
+    // Blocked in the meantime (for example by another piston arm): give up.
+    setExtended(base, false);
+    state.busy = false;
+    return;
+  }
+
+  // 2 (end). replace the entity with the arm block, 3. shift the blocks
+  shiftChain(plan);
+  placeArmBlock(base.offset(DIRECTIONS[facing]), sticky, facing);
+  state.busy = false;
+
+  // 3 (end). block spitting: the signal ended while the head was still moving,
+  // so the piston retracts at once without pulling the block back.
+  if (!wantsExtended(state)) beginRetraction(base, state, false);
+}
+
+function beginRetraction(base, state, pull) {
+  const facing = facingOf(base.permutation);
+  const step = DIRECTIONS[facing];
+
+  if (base.offset(step)?.typeId !== ARM_BLOCK_ID) {
+    // No head left to pull back (it was broken or never placed).
+    setExtended(base, false);
+    return;
+  }
+
+  state.busy = true;
+  const sticky = Boolean(base.permutation.getState(STICKY_STATE));
+  const { dimension, location } = base;
+
+  later(state, START_DELAY_TICKS, () => {
+    // 2. after one tick: swap the arm block for the animated entity
+    const piston = pistonAt(dimension, location);
+    if (!piston) return abort(state);
+    const head = piston.offset(step);
+    if (head?.typeId === ARM_BLOCK_ID) head.setType(AIR);
+    const from = cellOrigin(piston, step);
+    const to = cellOrigin(piston);
+    state.entity = spawnArmEntity(dimension, from, sticky);
+    playPistonSound(piston, false);
+
+    glide(state, from, to, () => {
+      removeEntity(state.entity);
+      state.entity = undefined;
+
+      const retracted = pistonAt(dimension, location);
+      if (!retracted) return abort(state);
+      setExtended(retracted, false);
+      if (pull && sticky) pullBlock(retracted, facing); // 3. shift blocks
+      state.busy = false;
+      evaluate(retracted);
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Block components
+// ---------------------------------------------------------------------------
+
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
   blockComponentRegistry.registerCustomComponent("custom:piston_toggle", {
-    onPlayerInteract({ block, player }) {
-      if (!block || block.typeId !== PISTON_BLOCK_ID) return;
-
-      const currentExtended = Boolean(block.permutation.getState("custom:extended"));
-      if (player && player.isSneaking && !currentExtended) {
-        const nextSticky = !Boolean(block.permutation.getState("custom:sticky"));
-        block.setPermutation(
-          block.permutation.withState("custom:sticky", nextSticky)
-        );
-        player.onScreenDisplay?.setActionBar(
-          `Piston Mode: ${nextSticky ? "Sticky" : "Normal"}`
-        );
-        return;
-      }
-
-      setPistonExtended(block, !currentExtended);
+    // Normal powering: front face ignored.
+    onRedstoneUpdate({ block, powerLevel }) {
+      guard(() => {
+        if (block.typeId !== PISTON_ID) return;
+        const state = getPiston(block);
+        state.normal = isNormallyPowered(block, facingOf(block.permutation), powerLevel);
+        evaluate(block);
+      });
     },
-    onPlayerBreak({ block }) {
-      const arm = findArmEntity(block);
-      if (isEntityAlive(arm)) {
-        arm.remove();
-      }
+
+    // Quasi powering (BUD): only refreshed when a neighbor changes.
+    onNeighborChanged(event) {
+      guard(() => {
+        const block = event.block;
+        if (block.typeId !== PISTON_ID) return;
+        const front = facingOf(block.permutation);
+        const changes = event.getChanges();
+        // Ignore updates caused by the piston's own head.
+        if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
+        const state = getPiston(block);
+        state.quasi = isQuasiPowered(block);
+        evaluate(block);
+      });
+    },
+
+    onPlayerInteract({ block, player }) {
+      guard(() => {
+        if (block.typeId !== PISTON_ID) return;
+        const state = getPiston(block);
+        if (state.busy) return;
+
+        if (player?.isSneaking && !isExtended(block)) {
+          const nextSticky = !block.permutation.getState(STICKY_STATE);
+          block.setPermutation(block.permutation.withState(STICKY_STATE, nextSticky));
+          player.onScreenDisplay?.setActionBar(`Piston Mode: ${nextSticky ? "Sticky" : "Normal"}`);
+          return;
+        }
+
+        state.manual = !state.manual;
+        evaluate(block);
+      });
+    },
+
+    // Breaking the piston removes its head as well.
+    onPlayerBreak({ block, brokenBlockPermutation }) {
+      guard(() => {
+        cleanupPiston(block);
+        const head = block.offset(DIRECTIONS[facingOf(brokenBlockPermutation)]);
+        if (head?.typeId === ARM_BLOCK_ID) head.setType(AIR);
+      });
+    },
+  });
+
+  blockComponentRegistry.registerCustomComponent("custom:piston_arm", {
+    // Breaking the arm breaks the piston block behind it.
+    onPlayerBreak({ block, brokenBlockPermutation }) {
+      guard(() => {
+        const facing = facingOf(brokenBlockPermutation);
+        const base = block.offset(scale(DIRECTIONS[facing], -1));
+        if (!base || base.typeId !== PISTON_ID) return;
+        cleanupPiston(base);
+        destroyBlock(base);
+      });
     },
   });
 });

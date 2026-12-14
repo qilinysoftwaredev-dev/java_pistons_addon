@@ -18,30 +18,17 @@
           "value": 1
         }
       },
-      "custom:retracted": {
-        "minecraft:mark_variant": {
-          "value": 0
-        }
-      },
-      "custom:extended": {
-        "minecraft:mark_variant": {
-          "value": 1
-        }
-      },
       "custom:despawn": {
         "minecraft:instant_despawn": {}
       }
     },
     "components": {
       "minecraft:type_family": {
-        "family": [
-          "piston_arm",
-          "inanimate"
-        ]
+        "family": ["piston_arm", "inanimate"]
       },
       "minecraft:collision_box": {
         "width": 1.0,
-        "height": 2.0
+        "height": 1.0
       },
       "minecraft:is_collidable": {},
       "minecraft:body_rotation_blocked": {},
@@ -73,65 +60,28 @@
       },
       "minecraft:variant": {
         "value": 0
-      },
-      "minecraft:mark_variant": {
-        "value": 1
       }
     },
     "events": {
       "custom:set_normal": {
         "remove": {
-          "component_groups": [
-            "custom:sticky_arm"
-          ]
+          "component_groups": ["custom:sticky_arm"]
         },
         "add": {
-          "component_groups": [
-            "custom:normal_arm"
-          ]
+          "component_groups": ["custom:normal_arm"]
         }
       },
       "custom:set_sticky": {
         "remove": {
-          "component_groups": [
-            "custom:normal_arm"
-          ]
+          "component_groups": ["custom:normal_arm"]
         },
         "add": {
-          "component_groups": [
-            "custom:sticky_arm"
-          ]
-        }
-      },
-      "custom:extend": {
-        "remove": {
-          "component_groups": [
-            "custom:retracted"
-          ]
-        },
-        "add": {
-          "component_groups": [
-            "custom:extended"
-          ]
-        }
-      },
-      "custom:retract": {
-        "remove": {
-          "component_groups": [
-            "custom:extended"
-          ]
-        },
-        "add": {
-          "component_groups": [
-            "custom:retracted"
-          ]
+          "component_groups": ["custom:sticky_arm"]
         }
       },
       "custom:despawn": {
         "add": {
-          "component_groups": [
-            "custom:despawn"
-          ]
+          "component_groups": ["custom:despawn"]
         }
       }
     }

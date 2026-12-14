@@ -4,51 +4,31 @@
     "name": "Custom Piston Behavior Pack",
     "description": "Custom piston block, piston arm entity, and toggle interaction script",
     "uuid": "686bcb58-53d4-4f31-bb48-7ce8907e7b21",
-    "version": [
-      1,
-      0,
-      0
-    ],
-    "min_engine_version": [
-      1,
-      21,
-      0
-    ]
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 26, 70]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "9cff9458-7c17-4225-b320-ba5154a6b1cb",
-      "version": [
-        1,
-        0,
-        0
-      ]
+      "version": [1, 0, 0]
     },
     {
       "type": "script",
       "language": "javascript",
       "uuid": "e896820c-03ae-49fc-8eee-f438646ecfcd",
       "entry": "scripts/main.js",
-      "version": [
-        1,
-        0,
-        0
-      ]
+      "version": [1, 0, 0]
     }
   ],
   "dependencies": [
     {
       "uuid": "551fde33-0f4f-4fba-b494-0410ba202552",
-      "version": [
-        1,
-        0,
-        0
-      ]
+      "version": [1, 0, 0]
     },
     {
       "module_name": "@minecraft/server",
-      "version": "2.0.0"
+      "version": "2.12.0"
     }
   ]
 }

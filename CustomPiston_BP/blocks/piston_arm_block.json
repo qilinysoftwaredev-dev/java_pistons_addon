@@ -8,6 +8,12 @@
       },
       "states": {
         "custom:sticky": [false, true]
+      },
+      "traits": {
+        "minecraft:placement_direction": {
+          "enabled_states": ["minecraft:facing_direction"],
+          "y_rotation_offset": 180
+        }
       }
     },
     "components": {
@@ -19,9 +25,18 @@
         }
       },
       "minecraft:collision_box": [
-        { "min": [0, 12, 0], "max": [16, 16, 16] },
-        { "min": [6, 4, 6], "max": [10, 12, 10] },
-        { "min": [5, 0, 5], "max": [11, 4, 11] }
+        {
+          "min": [0, 12, 0],
+          "max": [16, 16, 16]
+        },
+        {
+          "min": [6, 4, 6],
+          "max": [10, 12, 10]
+        },
+        {
+          "min": [5, 0, 5],
+          "max": [11, 4, 11]
+        }
       ],
       "minecraft:selection_box": {
         "origin": [-8, 0, -8],
@@ -37,7 +52,8 @@
         "explosion_resistance": 2.5
       },
       "minecraft:light_dampening": 0,
-      "minecraft:loot": "loot_tables/empty.json"
+      "minecraft:loot": "loot_tables/empty.json",
+      "minecraft:custom_components": ["custom:piston_arm"]
     },
     "permutations": [
       {
