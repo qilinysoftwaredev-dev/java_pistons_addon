@@ -34,12 +34,12 @@
         }
       },
       "minecraft:destructible_by_mining": {
-        "seconds_to_destroy": 1.5
+        "base_time_to_destroy": 1.5
       },
       "minecraft:redstone_consumer": {
         "min_power": 0
       },
-      "minecraft:custom_components": ["custom:piston_toggle"]
+      "custom:piston_toggle": {}
     },
     "permutations": [
       {

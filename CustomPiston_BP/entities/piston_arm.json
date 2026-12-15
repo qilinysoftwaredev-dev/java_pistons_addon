@@ -50,10 +50,6 @@
           "deals_damage": "no"
         }
       },
-      "minecraft:pushable": {
-        "is_pushable": false,
-        "is_pushable_by_piston": false
-      },
       "minecraft:physics": {
         "has_collision": false,
         "has_gravity": false
