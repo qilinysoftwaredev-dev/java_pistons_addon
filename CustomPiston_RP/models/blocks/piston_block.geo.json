@@ -1,0 +1,55 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.custom_piston_block",
+        "texture_width": 16,
+        "texture_height": 16
+      },
+      "bones": [
+        {
+          "name": "root",
+          "pivot": [0, 0, 0]
+        },
+        {
+          "name": "body",
+          "parent": "root",
+          "pivot": [0, 0, 0],
+          "cubes": [
+            {
+              "origin": [-8, 0, -8],
+              "size": [16, 12, 16],
+              "uv": {
+                "north": { "uv": [0, 4], "uv_size": [16, 12], "material_instance": "side" },
+                "south": { "uv": [0, 4], "uv_size": [16, 12], "material_instance": "side" },
+                "east":  { "uv": [0, 4], "uv_size": [16, 12], "material_instance": "side" },
+                "west":  { "uv": [0, 4], "uv_size": [16, 12], "material_instance": "side" },
+                "up":    { "uv": [0, 0], "uv_size": [16, 16], "material_instance": "inner" },
+                "down":  { "uv": [0, 0], "uv_size": [16, 16], "material_instance": "back" }
+              }
+            }
+          ]
+        },
+        {
+          "name": "head",
+          "parent": "root",
+          "pivot": [0, 12, 0],
+          "cubes": [
+            {
+              "origin": [-8, 12, -8],
+              "size": [16, 4, 16],
+              "uv": {
+                "north": { "uv": [0, 0], "uv_size": [16, 4], "material_instance": "side" },
+                "south": { "uv": [0, 0], "uv_size": [16, 4], "material_instance": "side" },
+                "east":  { "uv": [0, 0], "uv_size": [16, 4], "material_instance": "side" },
+                "west":  { "uv": [0, 0], "uv_size": [16, 4], "material_instance": "side" },
+                "up":    { "uv": [0, 0], "uv_size": [16, 16], "material_instance": "head_front" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
