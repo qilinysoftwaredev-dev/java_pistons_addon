@@ -43,47 +43,7 @@
     },
     "permutations": [
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'down' && q.block_state('custom:extended') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "down": {"texture": "piston_inner", "render_method": "opaque"},
-            "up": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'down' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "down": {"texture": "piston_top_sticky", "render_method": "opaque"},
-            "up": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'down' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == false",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "down": {"texture": "piston_top_normal", "render_method": "opaque"},
-            "up": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'up' && q.block_state('custom:extended') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "up": {"texture": "piston_inner", "render_method": "opaque"},
-            "down": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'up' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
+        "condition": "q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
         "components": {
           "minecraft:material_instances": {
             "*": {"texture": "piston_side", "render_method": "opaque"},
@@ -93,133 +53,43 @@
         }
       },
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'up' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == false",
+        "condition": "q.block_state('custom:extended') == true",
         "components": {
           "minecraft:material_instances": {
             "*": {"texture": "piston_side", "render_method": "opaque"},
-            "up": {"texture": "piston_top_normal", "render_method": "opaque"},
+            "up": {"texture": "piston_inner", "render_method": "opaque"},
             "down": {"texture": "piston_bottom", "render_method": "opaque"}
           }
         }
       },
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'north' && q.block_state('custom:extended') == true",
+        "condition": "q.block_state('minecraft:facing_direction') == 'down'",
         "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "north": {"texture": "piston_inner", "render_method": "opaque"},
-            "south": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
+          "minecraft:transformation": { "rotation": [180, 0, 0] }
         }
       },
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'north' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
+        "condition": "q.block_state('minecraft:facing_direction') == 'north'",
         "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "north": {"texture": "piston_top_sticky", "render_method": "opaque"},
-            "south": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
+          "minecraft:transformation": { "rotation": [-90, 0, 0] }
         }
       },
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'north' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == false",
+        "condition": "q.block_state('minecraft:facing_direction') == 'south'",
         "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "north": {"texture": "piston_top_normal", "render_method": "opaque"},
-            "south": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
+          "minecraft:transformation": { "rotation": [90, 0, 0] }
         }
       },
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'south' && q.block_state('custom:extended') == true",
+        "condition": "q.block_state('minecraft:facing_direction') == 'west'",
         "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "south": {"texture": "piston_inner", "render_method": "opaque"},
-            "north": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
+          "minecraft:transformation": { "rotation": [0, 0, 90] }
         }
       },
       {
-        "condition": "q.block_state('minecraft:facing_direction') == 'south' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
+        "condition": "q.block_state('minecraft:facing_direction') == 'east'",
         "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "south": {"texture": "piston_top_sticky", "render_method": "opaque"},
-            "north": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'south' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == false",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "south": {"texture": "piston_top_normal", "render_method": "opaque"},
-            "north": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'west' && q.block_state('custom:extended') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "west": {"texture": "piston_inner", "render_method": "opaque"},
-            "east": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'west' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "west": {"texture": "piston_top_sticky", "render_method": "opaque"},
-            "east": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'west' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == false",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "west": {"texture": "piston_top_normal", "render_method": "opaque"},
-            "east": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'east' && q.block_state('custom:extended') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "east": {"texture": "piston_inner", "render_method": "opaque"},
-            "west": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'east' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == true",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "east": {"texture": "piston_top_sticky", "render_method": "opaque"},
-            "west": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
-        }
-      },
-      {
-        "condition": "q.block_state('minecraft:facing_direction') == 'east' && q.block_state('custom:extended') == false && q.block_state('custom:sticky') == false",
-        "components": {
-          "minecraft:material_instances": {
-            "*": {"texture": "piston_side", "render_method": "opaque"},
-            "east": {"texture": "piston_top_normal", "render_method": "opaque"},
-            "west": {"texture": "piston_bottom", "render_method": "opaque"}
-          }
+          "minecraft:transformation": { "rotation": [0, 0, -90] }
         }
       }
     ]
