@@ -12,8 +12,7 @@
       },
       "traits": {
         "minecraft:placement_direction": {
-          "enabled_states": ["minecraft:facing_direction"],
-          "y_rotation_offset": 180
+          "enabled_states": ["minecraft:facing_direction"]
         }
       }
     },
