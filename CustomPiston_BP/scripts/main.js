@@ -35,6 +35,15 @@ const DIRECTIONS = {
 };
 const DIRECTION_NAMES = Object.keys(DIRECTIONS);
 
+const OPPOSITE = {
+  down: "up",
+  up: "down",
+  north: "south",
+  south: "north",
+  west: "east",
+  east: "west",
+};
+
 // Blocks a piston can never push or pull.
 const IMMOVABLE = new Set([
   "minecraft:bedrock",
@@ -106,11 +115,22 @@ function removeEntity(entity) {
   if (isAlive(entity)) entity.remove();
 }
 
-/** Direction the piston head points, from the block's facing state (defaults to up). */
+/** Direction the arm block's head points: its facing state is the head direction (defaults to up). */
 function facingOf(permutation) {
   const value = permutation.getState(FACING_STATE);
   const name = typeof value === "string" ? value.toLowerCase() : undefined;
   return name && name in DIRECTIONS ? name : "up";
+}
+
+/**
+ * Direction the piston head points. The piston's facing state records the
+ * direction the player was looking when placing it, and like Java the head
+ * faces the player, so the head points the opposite way (defaults to up).
+ */
+function headOf(permutation) {
+  const value = permutation.getState(FACING_STATE);
+  const name = typeof value === "string" ? value.toLowerCase() : undefined;
+  return name && name in OPPOSITE ? OPPOSITE[name] : "up";
 }
 
 function isExtended(block) {
@@ -164,7 +184,7 @@ function getPiston(block) {
     // State is lost on world reload, so sample the world instead of assuming "off".
     state = {
       key,
-      normal: isNormallyPowered(block, facingOf(block.permutation)),
+      normal: isNormallyPowered(block, headOf(block.permutation)),
       quasi: isQuasiPowered(block),
       manual: false,
       busy: false,
@@ -370,7 +390,7 @@ function evaluate(base) {
 }
 
 function beginExtension(base, state) {
-  const facing = facingOf(base.permutation);
+  const facing = headOf(base.permutation);
   if (!planPush(base, facing).ok) return; // 1. blocked: stay retracted
 
   state.busy = true;
@@ -420,7 +440,7 @@ function finishExtension(dimension, location, state, sticky, facing) {
 }
 
 function beginRetraction(base, state, pull) {
-  const facing = facingOf(base.permutation);
+  const facing = headOf(base.permutation);
   const step = DIRECTIONS[facing];
 
   if (base.offset(step)?.typeId !== ARM_BLOCK_ID) {
@@ -472,7 +492,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
         const state = getPiston(block);
-        state.normal = isNormallyPowered(block, facingOf(block.permutation));
+        state.normal = isNormallyPowered(block, headOf(block.permutation));
         evaluate(block);
       });
     },
@@ -482,7 +502,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       guard(() => {
         const block = event.block;
         if (block.typeId !== PISTON_ID) return;
-        const front = facingOf(block.permutation);
+        const front = headOf(block.permutation);
         const changes = event.getChanges();
         // Ignore updates caused by the piston's own head.
         if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
@@ -514,7 +534,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
     onPlayerBreak({ block, brokenBlockPermutation }) {
       guard(() => {
         cleanupPiston(block);
-        const head = block.offset(DIRECTIONS[facingOf(brokenBlockPermutation)]);
+        const head = block.offset(DIRECTIONS[headOf(brokenBlockPermutation)]);
         if (head?.typeId === ARM_BLOCK_ID) head.setType(AIR);
       });
     },
