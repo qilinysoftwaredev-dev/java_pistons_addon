@@ -148,10 +148,10 @@ function playPistonSound(block, extending) {
 // ---------------------------------------------------------------------------
 // Per piston runtime state
 //
-// normal:  powered through redstone (front face ignored), sampled with
-//          getRedstonePower whenever a neighbor changes
-// quasi:   power at the block above, sampled with getRedstonePower on the same
-//          neighbor updates (BUD)
+// normal:  powered through redstone (front face ignored), polled with
+//          getRedstonePower every redstone tick (2 game ticks) from onTick
+// quasi:   power at the block above, sampled with getRedstonePower on neighbor
+//          updates only (BUD)
 // manual:  toggled by right clicking, handy for testing without redstone
 // ---------------------------------------------------------------------------
 
@@ -466,8 +466,18 @@ function beginRetraction(base, state, pull) {
 
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
   blockComponentRegistry.registerCustomComponent("custom:piston_toggle", {
-    // Both normal powering (front face ignored) and quasi powering (BUD) are
-    // sampled with getRedstonePower whenever a neighbor of the piston changes.
+    // Normal powering (front face ignored): polled every redstone tick. The
+    // block's minecraft:tick component (interval_range [2, 2]) sends this event.
+    onTick({ block }) {
+      guard(() => {
+        if (block.typeId !== PISTON_ID) return;
+        const state = getPiston(block);
+        state.normal = isNormallyPowered(block, facingOf(block.permutation));
+        evaluate(block);
+      });
+    },
+
+    // Quasi powering (BUD): only refreshed when a neighbor changes.
     onNeighborChanged(event) {
       guard(() => {
         const block = event.block;
@@ -477,7 +487,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         // Ignore updates caused by the piston's own head.
         if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
         const state = getPiston(block);
-        state.normal = isNormallyPowered(block, front);
         state.quasi = isQuasiPowered(block);
         evaluate(block);
       });
