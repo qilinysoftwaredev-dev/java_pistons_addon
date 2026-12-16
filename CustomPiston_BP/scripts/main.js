@@ -146,8 +146,10 @@ function playPistonSound(block, extending) {
 // ---------------------------------------------------------------------------
 // Per piston runtime state
 //
-// normal:  powered through a redstone update (front face ignored)
-// quasi:   power at the block above, only refreshed on neighbor updates (BUD)
+// normal:  powered through redstone (front face ignored), sampled with
+//          getRedstonePower whenever a neighbor changes
+// quasi:   power at the block above, sampled with getRedstonePower on the same
+//          neighbor updates (BUD)
 // manual:  toggled by right clicking, handy for testing without redstone
 // ---------------------------------------------------------------------------
 
@@ -160,7 +162,7 @@ function getPiston(block) {
     // State is lost on world reload, so sample the world instead of assuming "off".
     state = {
       key,
-      normal: isNormallyPowered(block, facingOf(block.permutation), block.getRedstonePower() ?? 0),
+      normal: isNormallyPowered(block, facingOf(block.permutation)),
       quasi: isQuasiPowered(block),
       manual: false,
       busy: false,
@@ -181,17 +183,17 @@ function cleanupPiston(block) {
 }
 
 // ---------------------------------------------------------------------------
-// Power detection
+// Power detection (all readings use Block.getRedstonePower)
 // ---------------------------------------------------------------------------
 
 /**
- * The redstone update event only reports the total power of the block, so the
- * front face is excluded heuristically: power is ignored when the front
- * neighbor is the only thing that reports power. Unknown readings count as
- * powered, so this fails open instead of breaking repeaters.
+ * Normal powering. getRedstonePower only reports the total power the piston
+ * receives, so the front face is excluded heuristically: power is ignored when
+ * the front neighbor is the only thing that reports power. Unknown readings
+ * count as powered, so this fails open instead of breaking repeaters.
  */
-function isNormallyPowered(block, front, powerLevel) {
-  if (powerLevel <= 0) return false;
+function isNormallyPowered(block, front) {
+  if ((block.getRedstonePower() ?? 0) <= 0) return false;
   const frontPower = block.offset(DIRECTIONS[front])?.getRedstonePower() ?? 0;
   if (frontPower <= 0) return true;
   return DIRECTION_NAMES.some((name) => {
@@ -454,17 +456,8 @@ function beginRetraction(base, state, pull) {
 
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
   blockComponentRegistry.registerCustomComponent("custom:piston_toggle", {
-    // Normal powering: front face ignored.
-    onRedstoneUpdate({ block, powerLevel }) {
-      guard(() => {
-        if (block.typeId !== PISTON_ID) return;
-        const state = getPiston(block);
-        state.normal = isNormallyPowered(block, facingOf(block.permutation), powerLevel);
-        evaluate(block);
-      });
-    },
-
-    // Quasi powering (BUD): only refreshed when a neighbor changes.
+    // Both normal powering (front face ignored) and quasi powering (BUD) are
+    // sampled with getRedstonePower whenever a neighbor of the piston changes.
     onNeighborChanged(event) {
       guard(() => {
         const block = event.block;
@@ -474,6 +467,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         // Ignore updates caused by the piston's own head.
         if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
         const state = getPiston(block);
+        state.normal = isNormallyPowered(block, front);
         state.quasi = isQuasiPowered(block);
         evaluate(block);
       });
