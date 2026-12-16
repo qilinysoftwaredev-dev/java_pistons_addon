@@ -18,6 +18,8 @@ const PUSH_LIMIT = 12;
 // Notes: an extension/retraction takes 3 game ticks from signal to completion,
 // including a 1 tick start delay. That leaves 2 ticks of movement, during which
 // the arm entity is teleported once per tick (no client side animation).
+// The extended state is toggled and the blocks are shifted right after the
+// start delay, the arm entity then animates over the remaining ticks.
 const START_DELAY_TICKS = 1;
 const MOVE_TICKS = 2;
 
@@ -255,7 +257,11 @@ function planPush(base, facing) {
   return { ok: false }; // ran into the world limit or an unloaded chunk
 }
 
-/** Step 3 of extension: shift the chain one block forward, furthest block first. */
+/**
+ * Step 3 of extension: shift the chain one block forward, furthest block first.
+ * The cell in front of the piston is left empty, the arm block is placed there
+ * once the head has finished moving.
+ */
 function shiftChain(plan) {
   let destination = plan.end;
   if (!destination.isAir) destroyBlock(destination);
@@ -265,6 +271,7 @@ function shiftChain(plan) {
     if (source.typeId === PISTON_ID) pistons.delete(keyOf(source));
     destination = source;
   }
+  destination.setType(AIR);
 }
 
 /** Step 3 of a sticky retraction: pull the block behind the head into the head's cell. */
@@ -369,12 +376,24 @@ function beginExtension(base, state) {
   state.busy = true;
   const sticky = Boolean(base.permutation.getState(STICKY_STATE));
   const { dimension, location } = base;
-  setExtended(base, true);
 
   later(state, START_DELAY_TICKS, () => {
-    // 2. after one tick: spawn the arm entity and animate it
+    // 2. after one tick: toggle the extended state, shift the blocks and
+    // spawn the arm entity to animate the head
     const piston = pistonAt(dimension, location);
     if (!piston) return abort(state);
+
+    // Plan again: the world may have changed during the start delay.
+    const plan = planPush(piston, facing);
+    if (!plan.ok) {
+      // Blocked in the meantime (for example by another piston arm): give up.
+      state.busy = false;
+      return;
+    }
+
+    setExtended(piston, true);
+    shiftChain(plan); // 3. shift blocks
+
     const from = cellOrigin(piston);
     const to = cellOrigin(piston, DIRECTIONS[facing]);
     state.entity = spawnArmEntity(dimension, from, sticky, facing);
@@ -391,18 +410,7 @@ function finishExtension(dimension, location, state, sticky, facing) {
   const base = pistonAt(dimension, location);
   if (!base) return abort(state);
 
-  // Plan again just before shifting: blocks may have been pushed onto the end
-  // of the chain (or an arm placed in the way) while the head was moving.
-  const plan = planPush(base, facing);
-  if (!plan.ok) {
-    // Blocked in the meantime (for example by another piston arm): give up.
-    setExtended(base, false);
-    state.busy = false;
-    return;
-  }
-
-  // 2 (end). replace the entity with the arm block, 3. shift the blocks
-  shiftChain(plan);
+  // 2 (end). replace the entity with the arm block
   placeArmBlock(base.offset(DIRECTIONS[facing]), sticky, facing);
   state.busy = false;
 
@@ -426,11 +434,15 @@ function beginRetraction(base, state, pull) {
   const { dimension, location } = base;
 
   later(state, START_DELAY_TICKS, () => {
-    // 2. after one tick: swap the arm block for the animated entity
+    // 2. after one tick: swap the arm block for the animated entity, toggle
+    // the extended state and shift the blocks
     const piston = pistonAt(dimension, location);
     if (!piston) return abort(state);
     const head = piston.offset(step);
     if (head?.typeId === ARM_BLOCK_ID) head.setType(AIR);
+    setExtended(piston, false);
+    if (pull && sticky) pullBlock(piston, facing); // 3. shift blocks
+
     const from = cellOrigin(piston, step);
     const to = cellOrigin(piston);
     state.entity = spawnArmEntity(dimension, from, sticky, facing);
@@ -442,8 +454,6 @@ function beginRetraction(base, state, pull) {
 
       const retracted = pistonAt(dimension, location);
       if (!retracted) return abort(state);
-      setExtended(retracted, false);
-      if (pull && sticky) pullBlock(retracted, facing); // 3. shift blocks
       state.busy = false;
       evaluate(retracted);
     });
