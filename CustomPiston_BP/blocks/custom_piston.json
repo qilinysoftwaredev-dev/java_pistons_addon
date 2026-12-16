@@ -31,10 +31,12 @@
         "back": { "texture": "piston_bottom", "render_method": "opaque" },
         "inner": { "texture": "piston_inner", "render_method": "opaque" }
       },
-      "minecraft:collision_box": {
-        "origin": [-8, 0, -8],
-        "size": [16, 16, 16]
-      },
+      "minecraft:collision_box": [
+        {
+          "min": [0, 0, 0],
+          "max": [16, 16, 16]
+        }
+      ],
       "minecraft:selection_box": {
         "origin": [-8, 0, -8],
         "size": [16, 16, 16]
@@ -92,10 +94,12 @@
       {
         "condition": "q.block_state('custom:extended') == true",
         "components": {
-          "minecraft:collision_box": {
-            "origin": [-8, 0, -8],
-            "size": [16, 12, 16]
-          },
+          "minecraft:collision_box": [
+            {
+              "min": [0, 0, 0],
+              "max": [16, 12, 16]
+            }
+          ],
           "minecraft:selection_box": {
             "origin": [-8, 0, -8],
             "size": [16, 12, 16]
