@@ -58,7 +58,7 @@
       "minecraft:redstone_consumer": {
         "min_power": 0
       },
-      "custom:piston_toggle": {}
+      "minecraft:custom_components": ["custom:piston_toggle"]
     },
     "permutations": [
       {
