@@ -13,6 +13,12 @@
       "geometry": {
         "default": "geometry.custom_piston_arm"
       },
+      "animations": {
+        "facing": "animation.custom_piston_arm.facing"
+      },
+      "scripts": {
+        "animate": ["facing"]
+      },
       "render_controllers": ["controller.render.custom_piston_arm"]
     }
   }

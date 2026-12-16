@@ -1,0 +1,17 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.custom_piston_arm.facing": {
+      "loop": true,
+      "bones": {
+        "root": {
+          "rotation": [
+            "q.property('custom:facing') == 'down' ? 180.0 : (q.property('custom:facing') == 'south' ? 90.0 : (q.property('custom:facing') == 'north' ? -90.0 : 0.0))",
+            0.0,
+            "q.property('custom:facing') == 'east' ? 90.0 : (q.property('custom:facing') == 'west' ? -90.0 : 0.0)"
+          ]
+        }
+      }
+    }
+  }
+}

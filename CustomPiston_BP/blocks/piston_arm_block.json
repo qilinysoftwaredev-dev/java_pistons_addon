@@ -46,14 +46,14 @@
         "movement_type": "immovable"
       },
       "minecraft:destructible_by_mining": {
-        "seconds_to_destroy": 1.5
+        "base_time_to_destroy": 1.5
       },
       "minecraft:destructible_by_explosion": {
         "explosion_resistance": 2.5
       },
       "minecraft:light_dampening": 0,
       "minecraft:loot": "loot_tables/empty.json",
-      "minecraft:custom_components": ["custom:piston_arm"]
+      "custom:piston_arm": {}
     },
     "permutations": [
       {
@@ -65,6 +65,36 @@
               "render_method": "alpha_test"
             }
           }
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:facing_direction') == 'down'",
+        "components": {
+          "minecraft:transformation": { "rotation": [180, 0, 0] }
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:facing_direction') == 'north'",
+        "components": {
+          "minecraft:transformation": { "rotation": [-90, 0, 0] }
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:facing_direction') == 'south'",
+        "components": {
+          "minecraft:transformation": { "rotation": [90, 0, 0] }
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:facing_direction') == 'west'",
+        "components": {
+          "minecraft:transformation": { "rotation": [0, 0, 90] }
+        }
+      },
+      {
+        "condition": "q.block_state('minecraft:facing_direction') == 'east'",
+        "components": {
+          "minecraft:transformation": { "rotation": [0, 0, -90] }
         }
       }
     ]

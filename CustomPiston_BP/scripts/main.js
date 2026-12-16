@@ -11,6 +11,7 @@ const ARM_ENTITY_ID = "custom:piston_arm";
 const FACING_STATE = "minecraft:facing_direction";
 const EXTENDED_STATE = "custom:extended";
 const STICKY_STATE = "custom:sticky";
+const FACING_PROPERTY = "custom:facing";
 
 const PUSH_LIMIT = 12;
 
@@ -296,8 +297,11 @@ function cellOrigin(block, offset = { x: 0, y: 0, z: 0 }) {
   return { x: x + 0.5 + offset.x, y: y + offset.y, z: z + 0.5 + offset.z };
 }
 
-function spawnArmEntity(dimension, location, sticky) {
+function spawnArmEntity(dimension, location, sticky, facing) {
   const arm = dimension.spawnEntity(ARM_ENTITY_ID, location);
+  // Fixed yaw, so the resource pack can rotate the model to world directions.
+  arm.setRotation({ x: 0, y: 0 });
+  arm.setProperty(FACING_PROPERTY, facing);
   arm.triggerEvent(sticky ? "custom:set_sticky" : "custom:set_normal");
   return arm;
 }
@@ -371,7 +375,7 @@ function beginExtension(base, state) {
     if (!piston) return abort(state);
     const from = cellOrigin(piston);
     const to = cellOrigin(piston, DIRECTIONS[facing]);
-    state.entity = spawnArmEntity(dimension, from, sticky);
+    state.entity = spawnArmEntity(dimension, from, sticky, facing);
     playPistonSound(piston, true);
 
     glide(state, from, to, () => finishExtension(dimension, location, state, sticky, facing));
@@ -427,7 +431,7 @@ function beginRetraction(base, state, pull) {
     if (head?.typeId === ARM_BLOCK_ID) head.setType(AIR);
     const from = cellOrigin(piston, step);
     const to = cellOrigin(piston);
-    state.entity = spawnArmEntity(dimension, from, sticky);
+    state.entity = spawnArmEntity(dimension, from, sticky, facing);
     playPistonSound(piston, false);
 
     glide(state, from, to, () => {

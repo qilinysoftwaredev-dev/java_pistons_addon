@@ -5,7 +5,15 @@
       "identifier": "custom:piston_arm",
       "spawn_category": "creature",
       "is_spawnable": false,
-      "is_summonable": true
+      "is_summonable": true,
+      "properties": {
+        "custom:facing": {
+          "type": "enum",
+          "values": ["down", "up", "north", "south", "west", "east"],
+          "default": "up",
+          "client_sync": true
+        }
+      }
     },
     "component_groups": {
       "custom:normal_arm": {
@@ -49,10 +57,6 @@
           },
           "deals_damage": "no"
         }
-      },
-      "minecraft:pushable": {
-        "is_pushable": false,
-        "is_pushable_by_piston": false
       },
       "minecraft:physics": {
         "has_collision": false,
