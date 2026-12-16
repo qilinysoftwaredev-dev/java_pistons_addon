@@ -54,11 +54,11 @@
       "minecraft:destructible_by_mining": {
         "base_time_to_destroy": 1.5
       },
-      "tag:minecraft:is_pickaxe_item_destructible": {},
+      "minecraft:tags": ["minecraft:is_pickaxe_item_destructible"],
       "minecraft:redstone_consumer": {
         "min_power": 0
       },
-      "minecraft:custom_components": ["custom:piston_toggle"]
+      "custom:piston_toggle": {}
     },
     "permutations": [
       {
