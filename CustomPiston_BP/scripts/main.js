@@ -15,6 +15,15 @@ const FACING_PROPERTY = "custom:facing";
 
 const PUSH_LIMIT = 12;
 
+// Set to true to log power readings and movements (with the game tick they
+// happened on) to the content log. Handy to see how a 1 redstone tick pulse
+// (2 game ticks) is actually read.
+const DEBUG = false;
+
+function debug(message) {
+  if (DEBUG) console.warn(`[custom piston @${system.currentTick}] ${message}`);
+}
+
 // Notes: an extension/retraction takes 3 game ticks from signal to completion,
 // including a 1 tick start delay. That leaves 2 ticks of movement, during which
 // the arm entity is teleported once per tick (no client side animation).
@@ -425,7 +434,10 @@ function evaluate(base) {
   if (state.busy) {
     // Re-evaluated when the current movement finishes. A signal that drops
     // while the head is extending is latched, so a 1 tick gap is not lost.
-    if (state.motion === "extending" && !wantsExtended(state)) state.opposed = true;
+    if (state.motion === "extending" && !wantsExtended(state) && !state.opposed) {
+      state.opposed = true;
+      debug(`${state.key} signal dropped while extending, latched`);
+    }
     return;
   }
   const extended = isExtended(base);
@@ -441,6 +453,7 @@ function beginExtension(base, state) {
   state.busy = true;
   state.motion = "extending";
   state.opposed = false;
+  debug(`${state.key} extend start`);
   const sticky = Boolean(base.permutation.getState(STICKY_STATE));
   const { dimension, location } = base;
 
@@ -457,6 +470,7 @@ function beginExtension(base, state) {
       state.busy = false;
       state.motion = undefined;
       state.opposed = false;
+      debug(`${state.key} extend blocked after the start delay`);
       return;
     }
 
@@ -486,6 +500,10 @@ function finishExtension(dimension, location, state, sticky, facing) {
   // (even if it is already back), so the piston retracts at once without
   // pulling the block back.
   const spit = state.opposed || !wantsExtended(state);
+  debug(
+    `${state.key} extend done: normal ${state.normal}, quasi ${state.quasi}, manual ${state.manual}, ` +
+      `latched ${state.opposed} -> ${spit ? "spit" : "stay extended"}`
+  );
   state.busy = false;
   state.motion = undefined;
   state.opposed = false;
@@ -505,6 +523,7 @@ function beginRetraction(base, state, pull) {
   state.busy = true;
   state.motion = "retracting";
   state.opposed = false;
+  debug(`${state.key} retract start (${pull ? "pull" : "no pull"})`);
   const sticky = Boolean(base.permutation.getState(STICKY_STATE));
   const { dimension, location } = base;
 
@@ -529,6 +548,9 @@ function beginRetraction(base, state, pull) {
 
       const retracted = pistonAt(dimension, location);
       if (!retracted) return abort(state);
+      debug(
+        `${state.key} retract done: normal ${state.normal}, quasi ${state.quasi}, manual ${state.manual}`
+      );
       state.busy = false;
       state.motion = undefined;
       state.opposed = false;
@@ -550,7 +572,15 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
         const state = getPiston(block);
-        state.normal = isNormallyPowered(block, headOf(block.permutation));
+        const front = headOf(block.permutation);
+        const normal = isNormallyPowered(block, front);
+        if (normal !== state.normal) {
+          debug(
+            `${state.key} normal ${state.normal} -> ${normal} (piston ${block.getRedstonePower()}, ` +
+              `front ${emittedPower(block.offset(DIRECTIONS[front]))}, extended ${isExtended(block)}, busy ${state.busy})`
+          );
+        }
+        state.normal = normal;
         evaluate(block);
       });
     },
@@ -565,7 +595,9 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         // Ignore updates caused by the piston's own head.
         if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
         const state = getPiston(block);
-        state.quasi = isQuasiPowered(block);
+        const quasi = isQuasiPowered(block);
+        if (quasi !== state.quasi) debug(`${state.key} quasi ${state.quasi} -> ${quasi}`);
+        state.quasi = quasi;
         evaluate(block);
       });
     },
