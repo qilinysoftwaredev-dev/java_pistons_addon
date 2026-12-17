@@ -87,6 +87,25 @@ const DESTROYED_WHEN_PUSHED = new Set([
   "minecraft:soul_torch",
 ]);
 
+// Redstone consumers. Block.getRedstonePower reports the power a consumer
+// *receives*, so a powered piston reads above 0 even though it never outputs
+// any power. These blocks are skipped when scanning neighbors for power
+// sources. Extend as needed.
+const NON_SOURCES = new Set([
+  PISTON_ID,
+  ARM_BLOCK_ID,
+  "minecraft:piston",
+  "minecraft:sticky_piston",
+  "minecraft:piston_arm_collision",
+  "minecraft:sticky_piston_arm_collision",
+  "minecraft:redstone_lamp",
+  "minecraft:lit_redstone_lamp",
+  "minecraft:dispenser",
+  "minecraft:dropper",
+  "minecraft:tnt",
+  "minecraft:noteblock",
+]);
+
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
@@ -169,10 +188,15 @@ function playPistonSound(block, extending) {
 // Per piston runtime state
 //
 // normal:  powered through redstone (front face ignored), polled with
-//          getRedstonePower every redstone tick (2 game ticks) from onTick
+//          getRedstonePower every game tick from onTick
 // quasi:   power at the block above, sampled with getRedstonePower on neighbor
 //          updates only (BUD)
 // manual:  toggled by right clicking, handy for testing without redstone
+//
+// motion:  "extending" / "retracting" while busy
+// opposed: the signal dropped while the head was extending. It is latched, so
+//          a gap of a single tick still retracts the piston (spit) once the
+//          head is out, even when the signal is already back by then.
 // ---------------------------------------------------------------------------
 
 const pistons = new Map();
@@ -188,6 +212,8 @@ function getPiston(block) {
       quasi: isQuasiPowered(block),
       manual: false,
       busy: false,
+      motion: undefined,
+      opposed: false,
       cancelled: false,
       entity: undefined,
     };
@@ -209,22 +235,32 @@ function cleanupPiston(block) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Power a neighboring block feeds into the blocks around it. Air, blocks that
+ * are not part of a circuit (undefined reading) and consumers such as pistons
+ * (see NON_SOURCES) feed nothing.
+ */
+function emittedPower(neighbor) {
+  if (!neighbor || neighbor.isAir || NON_SOURCES.has(neighbor.typeId)) return 0;
+  return neighbor.getRedstonePower() ?? 0;
+}
+
+/**
  * Normal powering. getRedstonePower only reports the total power the piston
  * receives, so the front face is excluded heuristically: power is ignored when
- * the front neighbor is the only thing that reports power. Unknown readings
- * count as powered, so this fails open instead of breaking repeaters.
+ * the front neighbor is the only thing that feeds the piston.
+ *
+ * Plain blocks (the floor, walls, ...) read undefined, which must not count
+ * as power: that used to make every piston with a solid neighbor ignore the
+ * front face exclusion.
  */
 function isNormallyPowered(block, front) {
   if ((block.getRedstonePower() ?? 0) <= 0) return false;
-  const frontPower = block.offset(DIRECTIONS[front])?.getRedstonePower() ?? 0;
-  if (frontPower <= 0) return true;
-  return DIRECTION_NAMES.some((name) => {
-    if (name === front) return false;
-    const neighbor = block.offset(DIRECTIONS[name]);
-    if (!neighbor || neighbor.isAir) return false;
-    const power = neighbor.getRedstonePower();
-    return power === undefined || power > 0;
-  });
+  // The front neighbor does not feed the piston, so the power comes from elsewhere.
+  if (emittedPower(block.offset(DIRECTIONS[front])) <= 0) return true;
+  // The front neighbor feeds the piston: only count it when another face does too.
+  return DIRECTION_NAMES.some(
+    (name) => name !== front && emittedPower(block.offset(DIRECTIONS[name])) > 0
+  );
 }
 
 /**
@@ -232,6 +268,7 @@ function isNormallyPowered(block, front) {
  * be powered. Like Java, only power entering that cell from its other five
  * neighbors counts (not the piston below, and not the block above acting as a
  * source itself, which would otherwise power a piston through its front face).
+ * Consumers (powered pistons, ...) next to that cell are not power sources.
  */
 function isQuasiPowered(block) {
   const above = block.above();
@@ -239,8 +276,7 @@ function isQuasiPowered(block) {
   if (above.isAir && (above.getRedstonePower() ?? 0) > 0) return true;
   return DIRECTION_NAMES.some((name) => {
     if (name === "down") return false;
-    const neighbor = above.offset(DIRECTIONS[name]);
-    return Boolean(neighbor) && !neighbor.isAir && (neighbor.getRedstonePower() ?? 0) > 0;
+    return emittedPower(above.offset(DIRECTIONS[name])) > 0;
   });
 }
 
@@ -349,6 +385,8 @@ function later(state, ticks, fn) {
       removeEntity(state.entity);
       state.entity = undefined;
       state.busy = false;
+      state.motion = undefined;
+      state.opposed = false;
     }
   }, ticks);
 }
@@ -357,6 +395,8 @@ function abort(state) {
   removeEntity(state.entity);
   state.entity = undefined;
   state.busy = false;
+  state.motion = undefined;
+  state.opposed = false;
   state.cancelled = true;
   pistons.delete(state.key);
 }
@@ -382,7 +422,12 @@ function glide(state, from, to, done) {
 
 function evaluate(base) {
   const state = getPiston(base);
-  if (state.busy) return; // re-evaluated when the current movement finishes
+  if (state.busy) {
+    // Re-evaluated when the current movement finishes. A signal that drops
+    // while the head is extending is latched, so a 1 tick gap is not lost.
+    if (state.motion === "extending" && !wantsExtended(state)) state.opposed = true;
+    return;
+  }
   const extended = isExtended(base);
   const wanted = wantsExtended(state);
   if (wanted && !extended) beginExtension(base, state);
@@ -394,6 +439,8 @@ function beginExtension(base, state) {
   if (!planPush(base, facing).ok) return; // 1. blocked: stay retracted
 
   state.busy = true;
+  state.motion = "extending";
+  state.opposed = false;
   const sticky = Boolean(base.permutation.getState(STICKY_STATE));
   const { dimension, location } = base;
 
@@ -408,6 +455,8 @@ function beginExtension(base, state) {
     if (!plan.ok) {
       // Blocked in the meantime (for example by another piston arm): give up.
       state.busy = false;
+      state.motion = undefined;
+      state.opposed = false;
       return;
     }
 
@@ -432,11 +481,15 @@ function finishExtension(dimension, location, state, sticky, facing) {
 
   // 2 (end). replace the entity with the arm block
   placeArmBlock(base.offset(DIRECTIONS[facing]), sticky, facing);
-  state.busy = false;
 
-  // 3 (end). block spitting: the signal ended while the head was still moving,
-  // so the piston retracts at once without pulling the block back.
-  if (!wantsExtended(state)) beginRetraction(base, state, false);
+  // 3 (end). block spitting: the signal ended while the head was still moving
+  // (even if it is already back), so the piston retracts at once without
+  // pulling the block back.
+  const spit = state.opposed || !wantsExtended(state);
+  state.busy = false;
+  state.motion = undefined;
+  state.opposed = false;
+  if (spit) beginRetraction(base, state, false);
 }
 
 function beginRetraction(base, state, pull) {
@@ -450,6 +503,8 @@ function beginRetraction(base, state, pull) {
   }
 
   state.busy = true;
+  state.motion = "retracting";
+  state.opposed = false;
   const sticky = Boolean(base.permutation.getState(STICKY_STATE));
   const { dimension, location } = base;
 
@@ -475,6 +530,8 @@ function beginRetraction(base, state, pull) {
       const retracted = pistonAt(dimension, location);
       if (!retracted) return abort(state);
       state.busy = false;
+      state.motion = undefined;
+      state.opposed = false;
       evaluate(retracted);
     });
   });
@@ -486,8 +543,9 @@ function beginRetraction(base, state, pull) {
 
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
   blockComponentRegistry.registerCustomComponent("custom:piston_toggle", {
-    // Normal powering (front face ignored): polled every redstone tick. The
-    // block's minecraft:tick component (interval_range [2, 2]) sends this event.
+    // Normal powering (front face ignored): polled every game tick. The
+    // block's minecraft:tick component (interval_range [1, 1]) sends this
+    // event. A longer interval misses pulses shorter than the interval.
     onTick({ block }) {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
