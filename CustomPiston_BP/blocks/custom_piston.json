@@ -58,7 +58,7 @@
         "min_power": 0
       },
       "minecraft:tick": {
-        "interval_range": [1, 1],
+        "interval_range": [2, 2],
         "looping": true
       },
       "custom:piston_toggle": {}

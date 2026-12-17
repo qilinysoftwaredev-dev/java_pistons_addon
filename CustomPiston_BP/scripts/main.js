@@ -171,7 +171,7 @@ function playPistonSound(block, extending) {
 // normal:  powered through redstone (front face ignored), polled with
 //          getRedstonePower every redstone tick (2 game ticks) from onTick
 // quasi:   power at the block above, sampled with getRedstonePower on neighbor
-//          updates and whenever the normal power changes (BUD)
+//          updates only (BUD)
 // manual:  toggled by right clicking, handy for testing without redstone
 // ---------------------------------------------------------------------------
 
@@ -492,19 +492,12 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
         const state = getPiston(block);
-        const normal = isNormallyPowered(block, headOf(block.permutation));
-        if (normal !== state.normal) {
-          state.normal = normal;
-          // A change in normal power acts like a block update, so quasi power
-          // is refreshed along with it.
-          state.quasi = isQuasiPowered(block);
-        }
+        state.normal = isNormallyPowered(block, headOf(block.permutation));
         evaluate(block);
       });
     },
 
-    // Quasi powering (BUD): refreshed when a neighbor changes (and whenever
-    // the normal power changes, see onTick).
+    // Quasi powering (BUD): only refreshed when a neighbor changes.
     onNeighborChanged(event) {
       guard(() => {
         const block = event.block;
