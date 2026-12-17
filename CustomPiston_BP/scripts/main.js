@@ -32,6 +32,13 @@ function debug(message) {
 const START_DELAY_TICKS = 1;
 const MOVE_TICKS = 2;
 
+// Changing the piston's own extended state resets its circuit component: on
+// that tick getRedstonePower reads undefined even though the power is still
+// applied (seen in the debug log). Normal power readings on the tick of that
+// change and the SETTLE_TICKS after it are ignored, a fresh reading is taken
+// when the movement finishes.
+const SETTLE_TICKS = 1;
+
 const AIR = "minecraft:air";
 
 const DIRECTIONS = {
@@ -196,16 +203,18 @@ function playPistonSound(block, extending) {
 // ---------------------------------------------------------------------------
 // Per piston runtime state
 //
-// normal:  powered through redstone (front face ignored), polled with
-//          getRedstonePower every game tick from onTick
-// quasi:   power at the block above, sampled with getRedstonePower on neighbor
-//          updates only (BUD)
-// manual:  toggled by right clicking, handy for testing without redstone
+// normal:      powered through redstone (front face ignored), polled with
+//              getRedstonePower every game tick from onTick
+// quasi:       power at the block above, sampled with getRedstonePower on
+//              neighbor updates only (BUD)
+// manual:      toggled by right clicking, handy for testing without redstone
 //
-// motion:  "extending" / "retracting" while busy
-// opposed: the signal dropped while the head was extending. It is latched, so
-//          a gap of a single tick still retracts the piston (spit) once the
-//          head is out, even when the signal is already back by then.
+// motion:      "extending" / "retracting" while busy
+// opposed:     the signal dropped while the head was extending. It is latched,
+//              so a gap of a single tick still retracts the piston once the
+//              head is out, even when the signal is already back by then.
+// settleUntil: last game tick on which normal power readings are ignored
+//              (see SETTLE_TICKS)
 // ---------------------------------------------------------------------------
 
 const pistons = new Map();
@@ -223,12 +232,18 @@ function getPiston(block) {
       busy: false,
       motion: undefined,
       opposed: false,
+      settleUntil: 0,
       cancelled: false,
       entity: undefined,
     };
     pistons.set(key, state);
   }
   return state;
+}
+
+/** Call right after changing the piston block's own permutation. */
+function markSettling(state) {
+  state.settleUntil = system.currentTick + SETTLE_TICKS;
 }
 
 function cleanupPiston(block) {
@@ -270,6 +285,13 @@ function isNormallyPowered(block, front) {
   return DIRECTION_NAMES.some(
     (name) => name !== front && emittedPower(block.offset(DIRECTIONS[name])) > 0
   );
+}
+
+/** Takes a fresh normal power reading, used when a movement finishes. */
+function sampleNormal(block, state, reason) {
+  const normal = isNormallyPowered(block, headOf(block.permutation));
+  if (normal !== state.normal) debug(`${state.key} normal ${state.normal} -> ${normal} (${reason})`);
+  state.normal = normal;
 }
 
 /**
@@ -475,6 +497,9 @@ function beginExtension(base, state) {
     }
 
     setExtended(piston, true);
+    markSettling(state);
+    // Blocks that were really pushed are still moving when a short pulse ends.
+    const pushed = plan.chain.length > 0;
     shiftChain(plan); // 3. shift blocks
 
     const from = cellOrigin(piston);
@@ -482,11 +507,13 @@ function beginExtension(base, state) {
     state.entity = spawnArmEntity(dimension, from, sticky, facing);
     playPistonSound(piston, true);
 
-    glide(state, from, to, () => finishExtension(dimension, location, state, sticky, facing));
+    glide(state, from, to, () =>
+      finishExtension(dimension, location, state, sticky, facing, pushed)
+    );
   });
 }
 
-function finishExtension(dimension, location, state, sticky, facing) {
+function finishExtension(dimension, location, state, sticky, facing, pushed) {
   removeEntity(state.entity);
   state.entity = undefined;
 
@@ -496,18 +523,21 @@ function finishExtension(dimension, location, state, sticky, facing) {
   // 2 (end). replace the entity with the arm block
   placeArmBlock(base.offset(DIRECTIONS[facing]), sticky, facing);
 
-  // 3 (end). block spitting: the signal ended while the head was still moving
-  // (even if it is already back), so the piston retracts at once without
-  // pulling the block back.
-  const spit = state.opposed || !wantsExtended(state);
+  // 3 (end). the signal ended during the movement (even if it is already
+  // back), so retract at once. Like Java, only a head that pushed blocks spits
+  // them out (those blocks are still moving, so nothing is pulled back). A head
+  // that extended into free space pulls normally, even after a short pulse.
+  sampleNormal(base, state, "extension finished");
+  const retract = state.opposed || !wantsExtended(state);
   debug(
     `${state.key} extend done: normal ${state.normal}, quasi ${state.quasi}, manual ${state.manual}, ` +
-      `latched ${state.opposed} -> ${spit ? "spit" : "stay extended"}`
+      `latched ${state.opposed}, pushed ${pushed} -> ` +
+      `${retract ? (pushed ? "spit" : "retract and pull") : "stay extended"}`
   );
   state.busy = false;
   state.motion = undefined;
   state.opposed = false;
-  if (spit) beginRetraction(base, state, false);
+  if (retract) beginRetraction(base, state, !pushed);
 }
 
 function beginRetraction(base, state, pull) {
@@ -517,6 +547,7 @@ function beginRetraction(base, state, pull) {
   if (base.offset(step)?.typeId !== ARM_BLOCK_ID) {
     // No head left to pull back (it was broken or never placed).
     setExtended(base, false);
+    markSettling(state);
     return;
   }
 
@@ -535,6 +566,7 @@ function beginRetraction(base, state, pull) {
     const head = piston.offset(step);
     if (head?.typeId === ARM_BLOCK_ID) head.setType(AIR);
     setExtended(piston, false);
+    markSettling(state);
     if (pull && sticky) pullBlock(piston, facing); // 3. shift blocks
 
     const from = cellOrigin(piston, step);
@@ -548,6 +580,7 @@ function beginRetraction(base, state, pull) {
 
       const retracted = pistonAt(dimension, location);
       if (!retracted) return abort(state);
+      sampleNormal(retracted, state, "retraction finished");
       debug(
         `${state.key} retract done: normal ${state.normal}, quasi ${state.quasi}, manual ${state.manual}`
       );
@@ -572,15 +605,25 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
         const state = getPiston(block);
-        const front = headOf(block.permutation);
-        const normal = isNormallyPowered(block, front);
-        if (normal !== state.normal) {
-          debug(
-            `${state.key} normal ${state.normal} -> ${normal} (piston ${block.getRedstonePower()}, ` +
-              `front ${emittedPower(block.offset(DIRECTIONS[front]))}, extended ${isExtended(block)}, busy ${state.busy})`
-          );
+        if (system.currentTick <= state.settleUntil) {
+          // Unreliable right after the piston changed its own state, keep the last value.
+          if (DEBUG) {
+            debug(
+              `${state.key} ignoring reading while settling (piston ${block.getRedstonePower()}), ` +
+                `keeping normal ${state.normal}`
+            );
+          }
+        } else {
+          const front = headOf(block.permutation);
+          const normal = isNormallyPowered(block, front);
+          if (normal !== state.normal) {
+            debug(
+              `${state.key} normal ${state.normal} -> ${normal} (piston ${block.getRedstonePower()}, ` +
+                `front ${emittedPower(block.offset(DIRECTIONS[front]))}, extended ${isExtended(block)}, busy ${state.busy})`
+            );
+          }
+          state.normal = normal;
         }
-        state.normal = normal;
         evaluate(block);
       });
     },
@@ -611,6 +654,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         if (player?.isSneaking && !isExtended(block)) {
           const nextSticky = !block.permutation.getState(STICKY_STATE);
           block.setPermutation(block.permutation.withState(STICKY_STATE, nextSticky));
+          markSettling(state);
           player.onScreenDisplay?.setActionBar(`Piston Mode: ${nextSticky ? "Sticky" : "Normal"}`);
           return;
         }
