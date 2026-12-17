@@ -18,7 +18,7 @@ const PUSH_LIMIT = 12;
 // Set to true to log power readings and movements (with the game tick they
 // happened on) to the content log. Handy to see how a 1 redstone tick pulse
 // (2 game ticks) is actually read.
-const DEBUG = false;
+const DEBUG = true;
 
 function debug(message) {
   if (DEBUG) console.warn(`[custom piston @${system.currentTick}] ${message}`);
