@@ -270,8 +270,7 @@ function playPistonSound(block, extending) {
 //   pushed:   the current extension pushed at least one block
 //   headless: the arm entity was lost during the extension
 //   normal:   powered through redstone (front face ignored), polled with
-//             getRedstonePower every game tick from onTick, plus on redstone
-//             updates and placement
+//             getRedstonePower every game tick from onTick, plus on placement
 //   quasi:    power at the block above, sampled with getRedstonePower on
 //             neighbor updates (BUD) and whenever normal power changes
 //   manual:   toggled by right clicking, handy for testing without redstone
@@ -354,12 +353,13 @@ function writeData(block, rec) {
   p.set("armId", rec.armId);
 }
 
+/** Resets the saved data. An empty state reads as a fresh block and gen -1 never matches a cached record. */
 function clearData(block) {
   const p = dataComponent(block);
   if (!p) return;
-  for (const key of ["state", "pushed", "headless", "normal", "quasi", "manual", "gen", "armId"]) {
-    p.set(key, undefined);
-  }
+  p.set("state", "");
+  p.set("armId", "");
+  p.set("gen", -1);
 }
 
 /** Writes the record to the block entity. Best effort: the in memory record stays authoritative. */
@@ -428,11 +428,20 @@ function cleanupPiston(block) {
   if (rec) dropPiston(rec);
 }
 
-/** The piston's data stays with its block when another piston pushes it: it re-initialises from the world. */
+/**
+ * A piston pushed or pulled by another piston leaves its data behind: it
+ * re-initialises from the world. Bookkeeping only, and it must never throw:
+ * call it after the blocks have moved so a failure here cannot leave half a
+ * push behind (a piston left at its old position as well as the new one).
+ */
 function movePiston(source, destination) {
-  cleanupPiston(source);
-  cleanupPiston(destination);
-  clearData(destination);
+  try {
+    cleanupPiston(source);
+    cleanupPiston(destination);
+    clearData(destination);
+  } catch (error) {
+    console.warn(`[custom piston] could not reset a moved piston's data: ${error}`);
+  }
 }
 
 /** Call right after changing the piston block's own permutation. */
@@ -550,7 +559,7 @@ function sampleNormal(block, rec, reason) {
   return true;
 }
 
-/** Normal power reading from onTick, onRedstoneUpdate and onPlace. Skipped inside the settle window. */
+/** Normal power reading from onTick and onPlace. Skipped inside the settle window. */
 function pollNormal(rec, block, source) {
   if (system.currentTick <= rec.settleUntil) {
     // Unreliable right after the piston changed its own state, keep the last value.
@@ -603,18 +612,20 @@ function planPush(base, facing) {
 /**
  * Shift the chain one block forward, furthest block first. The cell in front of
  * the piston is left empty, the arm block is placed there once the head has
- * finished moving.
+ * finished moving. The pistons' bookkeeping runs after all blocks have moved.
  */
 function shiftChain(plan) {
+  const movedPistons = [];
   let destination = plan.end;
   if (!destination.isAir) destroyBlock(destination);
   for (let i = plan.chain.length - 1; i >= 0; i--) {
     const source = plan.chain[i];
+    if (source.typeId === PISTON_ID) movedPistons.push([source, destination]);
     destination.setPermutation(source.permutation);
-    if (source.typeId === PISTON_ID) movePiston(source, destination);
     destination = source;
   }
   destination.setType(AIR);
+  for (const [source, target] of movedPistons) movePiston(source, target);
 }
 
 /** Sticky retraction: pull the block behind the head into the head's cell. */
@@ -624,9 +635,10 @@ function pullBlock(base, facing) {
   const source = base.offset(scale(step, 2));
   if (!front || !source || !front.isAir) return;
   if (isReplaceable(source) || !isPushable(source)) return;
+  const wasPiston = source.typeId === PISTON_ID;
   front.setPermutation(source.permutation);
-  if (source.typeId === PISTON_ID) movePiston(source, front);
   source.setType(AIR);
+  if (wasPiston) movePiston(source, front);
 }
 
 function placeArmBlock(front, sticky, facing) {
@@ -919,11 +931,15 @@ function resync(rec, reason) {
  * A record that was just loaded from the block entity has no timers, so a
  * transient state cannot continue. Resolves it from what the world looks like:
  * PENDING_EXTEND / PENDING_RETRACT had not moved anything yet, EXTENDING is
- * finished (head placed if still wanted, otherwise cancelled), RETRACTING is
- * finished. Stable states are kept and checked. A leftover arm entity is removed.
+ * finished (cancelled if the signal is gone, HEADLESS if the arm entity is gone,
+ * otherwise the head is placed), RETRACTING is finished. Stable states are kept
+ * and checked. A leftover arm entity is removed.
  */
 function recover(rec, block) {
   const previous = rec.state;
+  // Look at the arm entity before cleaning it up: a dead or missing one means
+  // the piston cannot get a head any more.
+  const armLost = !currentArm(rec);
   clearArm(rec);
   switch (previous) {
     case State.PENDING_EXTEND:
@@ -936,6 +952,7 @@ function recover(rec, block) {
       enter(rec, State.RETRACTED);
       break;
     case State.EXTENDING: {
+      if (armLost) rec.headless = true;
       sampleNormal(block, rec, "recovery");
       if (!wantsExtended(rec)) {
         cancelExtension(rec, "recovered, signal gone");
@@ -981,16 +998,6 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         if (block.typeId !== PISTON_ID) return;
         const rec = getPiston(block);
         pollNormal(rec, block, "placement");
-        step(rec);
-      });
-    },
-
-    // Checks on redstone updates, on top of the per tick poll.
-    onRedstoneUpdate({ block }) {
-      guard(() => {
-        if (block.typeId !== PISTON_ID) return;
-        const rec = getPiston(block);
-        pollNormal(rec, block, "redstone update");
         step(rec);
       });
     },
