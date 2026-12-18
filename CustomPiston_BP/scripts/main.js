@@ -274,7 +274,8 @@ function playPistonSound(block, extending) {
 //   quasi:    power at the block above, sampled with getRedstonePower from the
 //             onTick poll, but only when a neighbor update arrived since the
 //             last poll (BUD), and whenever normal power changes. Not read
-//             when the piston is placed: it starts without quasi power.
+//             when a piston is first registered (placement): it starts
+//             without quasi power.
 //   manual:   toggled by right clicking, handy for testing without redstone
 //   gen:      bumped on every state change, timers of an older gen are dropped
 //   armId:    id of the arm entity while one exists
@@ -391,11 +392,13 @@ function initialState(block) {
 }
 
 /**
- * The record of a piston, created on first access. `placed` is true when called
- * from onPlace: a freshly placed piston does not read quasi power, it starts
- * without it (a neighbor update or a normal power change refreshes it later).
+ * The record of a piston, created on first access. `source` names the entry
+ * point that asked, for the debug log. A new piston does not read quasi power,
+ * whichever entry point sees it first (onPlace, onTick and neighbor updates
+ * can arrive in any order on the placement tick): it starts without it, and a
+ * neighbor update or a normal power change refreshes it later.
  */
-function getPiston(block, placed = false) {
+function getPiston(block, source = "unknown") {
   const key = keyOf(block);
   const cached = pistons.get(key);
   if (cached) {
@@ -419,10 +422,10 @@ function getPiston(block, placed = false) {
       "[custom piston] this piston has no block entity, so its state is not saved. Place it again after adding minecraft:block_entity to the block."
     );
   }
-  // Fresh piston: sample the world instead of assuming "off". A piston that was
-  // just placed skips the quasi reading.
+  // Fresh piston: normal power is sampled instead of assuming "off", quasi
+  // power is not (it stays false, see above).
   rec.normal = isNormallyPowered(block, headOf(block.permutation));
-  rec.quasi = placed ? false : isQuasiPowered(block);
+  debug(`${key} new piston record from ${source}: normal ${rec.normal}, quasi not read`);
   enter(rec, initialState(block));
   return rec;
 }
@@ -1013,7 +1016,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
     onTick({ block }) {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
-        const rec = getPiston(block);
+        const rec = getPiston(block, "tick");
         pollNormal(rec, block, "tick");
         pollQuasi(rec, block);
         step(rec);
@@ -1026,7 +1029,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
     onPlace({ block }) {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
-        const rec = getPiston(block, true);
+        const rec = getPiston(block, "placement");
         pollNormal(rec, block, "placement", false);
         step(rec);
       });
@@ -1043,14 +1046,14 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         const changes = event.getChanges();
         // Ignore updates caused by the piston's own head.
         if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
-        getPiston(block).neighborChanged = true;
+        getPiston(block, "neighbor update").neighborChanged = true;
       });
     },
 
     onPlayerInteract({ block, player }) {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
-        const rec = getPiston(block);
+        const rec = getPiston(block, "interact");
         if (isBusy(rec)) return;
 
         if (player?.isSneaking && !isExtended(block)) {
