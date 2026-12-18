@@ -273,7 +273,8 @@ function playPistonSound(block, extending) {
 //             getRedstonePower every game tick from onTick, plus on placement
 //   quasi:    power at the block above, sampled with getRedstonePower from the
 //             onTick poll, but only when a neighbor update arrived since the
-//             last poll (BUD), and whenever normal power changes
+//             last poll (BUD), and whenever normal power changes. Not read
+//             when the piston is placed: it starts without quasi power.
 //   manual:   toggled by right clicking, handy for testing without redstone
 //   gen:      bumped on every state change, timers of an older gen are dropped
 //   armId:    id of the arm entity while one exists
@@ -389,7 +390,12 @@ function initialState(block) {
   return hasHead(block) ? State.EXTENDED : State.HEADLESS;
 }
 
-function getPiston(block) {
+/**
+ * The record of a piston, created on first access. `placed` is true when called
+ * from onPlace: a freshly placed piston does not read quasi power, it starts
+ * without it (a neighbor update or a normal power change refreshes it later).
+ */
+function getPiston(block, placed = false) {
   const key = keyOf(block);
   const cached = pistons.get(key);
   if (cached) {
@@ -413,9 +419,10 @@ function getPiston(block) {
       "[custom piston] this piston has no block entity, so its state is not saved. Place it again after adding minecraft:block_entity to the block."
     );
   }
-  // Fresh piston: sample the world instead of assuming "off".
+  // Fresh piston: sample the world instead of assuming "off". A piston that was
+  // just placed skips the quasi reading.
   rec.normal = isNormallyPowered(block, headOf(block.permutation));
-  rec.quasi = isQuasiPowered(block);
+  rec.quasi = placed ? false : isQuasiPowered(block);
   enter(rec, initialState(block));
   return rec;
 }
@@ -546,11 +553,12 @@ function sampleQuasi(block, rec, reason) {
 }
 
 /**
- * Takes a fresh normal reading. A change also refreshes the quasi reading.
+ * Takes a fresh normal reading. A change also refreshes the quasi reading,
+ * unless `refreshQuasi` is false (placement).
  * `reason` is a string or a function returning one (only called on a change).
  * Returns true when it changed.
  */
-function sampleNormal(block, rec, reason) {
+function sampleNormal(block, rec, reason, refreshQuasi = true) {
   const normal = isNormallyPowered(block, headOf(block.permutation));
   if (normal === rec.normal) return false;
   if (DEBUG) {
@@ -559,12 +567,12 @@ function sampleNormal(block, rec, reason) {
   }
   rec.normal = normal;
   persist(rec);
-  sampleQuasi(block, rec, "normal power changed");
+  if (refreshQuasi) sampleQuasi(block, rec, "normal power changed");
   return true;
 }
 
 /** Normal power reading from onTick and onPlace. Skipped inside the settle window. */
-function pollNormal(rec, block, source) {
+function pollNormal(rec, block, source, refreshQuasi = true) {
   if (system.currentTick <= rec.settleUntil) {
     // Unreliable right after the piston changed its own state, keep the last value.
     if (DEBUG) {
@@ -580,7 +588,8 @@ function pollNormal(rec, block, source) {
     () =>
       `${source}: piston ${block.getRedstonePower()}, ` +
       `front ${emittedPower(block.offset(DIRECTIONS[headOf(block.permutation)]))}, ` +
-      `extended ${isExtended(block)}, state ${rec.state}`
+      `extended ${isExtended(block)}, state ${rec.state}`,
+    refreshQuasi
   );
 }
 
@@ -1011,12 +1020,14 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       });
     },
 
-    // Checks right after placement (a piston placed powered extends).
+    // Checks right after placement (a piston placed with normal power extends).
+    // Quasi power is not checked here: the piston starts without it, and a
+    // normal power change on placement does not refresh it either.
     onPlace({ block }) {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
-        const rec = getPiston(block);
-        pollNormal(rec, block, "placement");
+        const rec = getPiston(block, true);
+        pollNormal(rec, block, "placement", false);
         step(rec);
       });
     },
