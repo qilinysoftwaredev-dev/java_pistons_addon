@@ -271,14 +271,17 @@ function playPistonSound(block, extending) {
 //   headless: the arm entity was lost during the extension
 //   normal:   powered through redstone (front face ignored), polled with
 //             getRedstonePower every game tick from onTick, plus on placement
-//   quasi:    power at the block above, sampled with getRedstonePower on
-//             neighbor updates (BUD) and whenever normal power changes
+//   quasi:    power at the block above, sampled with getRedstonePower from the
+//             onTick poll, but only when a neighbor update arrived since the
+//             last poll (BUD), and whenever normal power changes
 //   manual:   toggled by right clicking, handy for testing without redstone
 //   gen:      bumped on every state change, timers of an older gen are dropped
 //   armId:    id of the arm entity while one exists
 //
 // Runtime only: entity (cached arm entity), cancelled, settleUntil (last game
-// tick on which normal power readings are ignored, see SETTLE_TICKS).
+// tick on which normal power readings are ignored, see SETTLE_TICKS),
+// neighborChanged (a neighbor update arrived, the next poll takes a quasi
+// reading).
 //
 // The records are cached in memory and checked against the block entity's gen
 // on every access, so a piston that was replaced at the same position is
@@ -305,6 +308,7 @@ function newRecord(block, key) {
     entity: undefined,
     cancelled: false,
     settleUntil: 0,
+    neighborChanged: false,
   };
 }
 
@@ -578,6 +582,18 @@ function pollNormal(rec, block, source) {
       `front ${emittedPower(block.offset(DIRECTIONS[headOf(block.permutation)]))}, ` +
       `extended ${isExtended(block)}, state ${rec.state}`
   );
+}
+
+/**
+ * Quasi power reading from onTick. Only takes a reading when a neighbor update
+ * fired since the last poll (onNeighborChanged sets the flag), otherwise it
+ * does nothing. The reading looks at the cell above and its neighbors, not at
+ * the piston's own circuit component, so it does not need the settle window.
+ */
+function pollQuasi(rec, block) {
+  if (!rec.neighborChanged) return;
+  rec.neighborChanged = false;
+  sampleQuasi(block, rec, "neighbor update");
 }
 
 // ---------------------------------------------------------------------------
@@ -979,15 +995,18 @@ function recover(rec, block) {
 
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
   blockComponentRegistry.registerCustomComponent("custom:piston_toggle", {
-    // Normal powering (front face ignored): polled every game tick. The
-    // block's minecraft:tick component (interval_range [1, 1]) sends this
-    // event. A longer interval misses pulses shorter than the interval. A
-    // blocked piston also re-plans from here.
+    // The polling function. Normal powering (front face ignored) is read every
+    // game tick; quasi powering is read here too, but only on ticks after a
+    // neighbor update fired (see onNeighborChanged). The block's minecraft:tick
+    // component (interval_range [1, 1]) sends this event. A longer interval
+    // misses pulses shorter than the interval. A blocked piston also re-plans
+    // from here.
     onTick({ block }) {
       guard(() => {
         if (block.typeId !== PISTON_ID) return;
         const rec = getPiston(block);
         pollNormal(rec, block, "tick");
+        pollQuasi(rec, block);
         step(rec);
       });
     },
@@ -1002,8 +1021,9 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
       });
     },
 
-    // Quasi powering (BUD): only refreshed when a neighbor changes (and when
-    // normal power changes).
+    // Quasi powering (BUD): a neighbor update only flags the piston, the next
+    // onTick poll takes the quasi reading (a normal power change refreshes it
+    // as well).
     onNeighborChanged(event) {
       guard(() => {
         const block = event.block;
@@ -1012,9 +1032,7 @@ system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
         const changes = event.getChanges();
         // Ignore updates caused by the piston's own head.
         if (changes.every((change) => String(change.direction).toLowerCase() === front)) return;
-        const rec = getPiston(block);
-        sampleQuasi(block, rec, "neighbor update");
-        step(rec);
+        getPiston(block).neighborChanged = true;
       });
     },
 
